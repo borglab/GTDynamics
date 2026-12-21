@@ -12,7 +12,9 @@ be opened directly.
 - [Interpolation](interpolation/README.md): inspect Pose3 and joint-vector Gaussian process interpolation, dense encoder measurements, and estimated velocities.
 - [Dynamics](dynamics/README.md): CMC-Opt inference of sole-frame contact wrenches and all 29 G1 joint torques on the SSIO 78–98 s clip.
 - [Kinodynamics](kinodynamics/README.md): a coupled 50 Hz solve of motion, accelerations, contact wrenches and joint torques from contact initialization and zero dynamic variables.
-- [RNEA](rnea/README.md): derive inverse dynamics on a three-link arm through conditioning, elimination and DAG evaluation.
+- [Arm Physics](arm-physics/README.md) introduces the three-link arm and its motion and wrench factors.
+- [RNEA](rnea/README.md) derives inverse dynamics by eliminating torques first and keeping joint accelerations as inputs.
+- [ABA](aba/README.md) derives forward dynamics by eliminating from the tip inward and keeping motor torques as inputs.
 - [Motion Planning](motion-planning/README.md): Franka trajectory optimization and playback.
 - [SCATE UR5](scate/ur5/README.md): replay online obstacle avoidance on a UR5 against a blind run. This is the last tab.
 

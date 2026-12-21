@@ -245,7 +245,17 @@ export function createScene(container, labels, colors) {
         break;
       case 'reaction': {
         const child = bodies[lesson.reactionJoint ?? 2];
-        at = child.origin; v = child.force.clone().negate(); w = child.moment.clone().negate(); break;
+        // ABA recovers the parent reaction before the child wrench.
+        const reaction = result.values?.['R' + (target + 1)];
+        if (reaction) {
+          const parent = bodies[target - 1];
+          at = parent?.com ?? V(0, 0, 0);
+          w = reaction[0].clone(); v = reaction[1].clone();
+          if (parent) { w.applyQuaternion(parent.rotation); v.applyQuaternion(parent.rotation); }
+        } else {
+          at = child.origin; v = child.force.clone().negate(); w = child.moment.clone().negate();
+        }
+        break;
       }
       case 'force': at = b.origin; v = b.force; w = b.moment; break;
     }

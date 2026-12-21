@@ -4,22 +4,25 @@ import { factorGraph } from './graph.js';
 
 export const order = ['tau1','tau2','tau3', 'R1','F1','R2','F2','R3','F3', 'A3','A2','A1','A0'];
 const full = factorGraph('full');
-export const given = new Set(Object.keys(full.nodes).filter(key => /^(q|v|a|T|V|load)/.test(key)));
+export const inputs = ['a1', 'a2', 'a3'];
+export const given = new Set(Object.keys(full.nodes).filter(key => /^(q|v|T|V|load)/.test(key)));
 
 // Substitute the known blocks into the full graph. Use the compact drawing
 // coordinates, but derive all remaining scopes from the original factors.
 function condition() {
   const layout = factorGraph('dynamics');
-  const nodes = Object.fromEntries(Object.keys(full.nodes).filter(k => !given.has(k))
-    .map(k => [k, layout.nodes[k]]));
+  const nodes = Object.fromEntries(order.map(k => [k, { ...layout.nodes[k], x: layout.nodes[k].x + 54 }]));
+  for (const [j, key] of inputs.entries()) {
+    nodes[key] = { ...full.nodes[key], input: true, x: 24, y: layout.nodes['A'+(j+1)].y - 52 };
+  }
   const factors = [];
   for (const f of full.factors) {
     const keys = f.keys.filter(k => !given.has(k));
-    if (!keys.length) continue;
+    if (!keys.length || inputs.includes(f.i)) continue;
     const { x, y } = layout.factors.find(item => item.id === f.id);
-    factors.push({ ...f, x, y, keys });
+    factors.push({ ...f, x: x + 54, y, keys });
   }
-  return { ...layout, nodes, factors };
+  return { ...layout, width: layout.width + 54, nodes, factors, inputs };
 }
 
 // This ordering always exposes a single square, nonsingular frontal block.
@@ -54,8 +57,8 @@ function solve({ factor, parents }, values, bodies, state, gravity) {
       const alpha = rotate(first[0], p.rotation);
       const linear = rotate(first[1], p.rotation).add(cross(alpha, offset));
       return [
-        rotate(alpha, local).addScaledVector(s, state.a[j]).addScaledVector(cross(w, s), state.v[j]),
-        rotate(linear, local).addScaledVector(l, state.a[j])
+        rotate(alpha, local).addScaledVector(s, second).addScaledVector(cross(w, s), state.v[j]),
+        rotate(linear, local).addScaledVector(l, second)
           .addScaledVector(cross(u, s).add(cross(w, l)), state.v[j]),
       ];
     }
@@ -83,11 +86,16 @@ function solve({ factor, parents }, values, bodies, state, gravity) {
 export function evaluate(plan, state, options, count = order.length) {
   if (plan.factors.length || plan.dag.length !== order.length) throw Error('Incomplete DAG');
   const result = kinematics(state, options), values = {};
+  const available = Object.fromEntries(inputs.map((k,j) => [k, state.a[j]]));
   for (const assignment of plan.dag.slice().reverse().slice(0, count)) {
     const { key, parents } = assignment;
-    if (parents.some(k => !(k in values))) throw Error('Missing parent for ' + key);
-    values[key] = solve(assignment, values, result.bodies, state, options.gravity);
+    if (parents.some(k => !(k in available))) throw Error('Missing parent for ' + key);
+    values[key] = available[key] = solve(assignment, available, result.bodies, state, options.gravity);
   }
+  return displayValues(result, values);
+}
+
+export function displayValues(result, values) {
   // Convert only available results to the world coordinates used by the viewer.
   result.bodies.forEach((b, j) => {
     const i = j + 1, A = values['A'+i], F = values['F'+i];

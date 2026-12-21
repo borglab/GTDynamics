@@ -186,6 +186,11 @@ pre { overflow: auto; font-size: 13px; line-height: 1.6; }
 .graph-switch { margin: 10px 0; }
 .graph-switch button { flex: 1; font-size: 12px; padding: 6px; }
 .graph-switch [aria-pressed=true] { border-color: #528e88; background: #193939; color: var(--accent); }
+.root-values { display: flex; flex-wrap: wrap; justify-content: space-evenly; gap: 4px; font: 12px var(--mono); color: #d0afff; margin-bottom: 6px; }
+.root-edit { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; color: #d0afff; font-size: 12px; }
+.root-edit button { padding: 3px 9px; font-size: 11px; }
+.root-values input { width: clamp(52px, 5vw, 80px); padding: 5px 3px; border-radius: 4px; border: 1px solid #8263aa; background: #241d36; color: #eedfff; font: inherit; appearance: textfield; }
+.root-values input::-webkit-inner-spin-button { appearance: none; }
 .graph-side small { text-align: center; color: var(--muted); font-size: 11px; }
 .legend { flex-wrap: wrap; row-gap: 5px; font-size: 11px; }
 .legend small { display: none; }
@@ -241,3 +246,16 @@ pre { overflow: auto; font-size: 13px; line-height: 1.6; }
 .stage .matrix { z-index: 1; }
 @media (max-width: 900px) { .stage:has(.matrix) { height: 490px; } .visuals:has(.matrix) .graph-side { height: 490px; } }
 @media (max-width: 680px) { .stage:has(.matrix) { height: clamp(480px, 138vw, 610px); } .visuals:has(.matrix) .graph-side { height: 360px; } }
+.tutorials { margin-left: auto; display: flex; align-items: center; gap: 3px; font-size: 12px; white-space: nowrap; }
+.tutorials a { text-decoration: none; padding: 6px 10px; color: var(--muted); border-radius: 6px; }
+.tutorials a[aria-current], .tutorials a:hover { background: #193939; color: var(--accent); }
+@media (max-width: 900px) {
+  nav { flex-wrap: wrap; row-gap: 0; }
+  .tutorials { margin: 4px 0 2px; width: 100%; order: -1; }
+}
+@media (max-width: 680px) {
+  nav { column-gap: 12px; }
+  nav button { padding-block: 8px; font-size: 12px; }
+  nav button span { display: none; }
+  .settings { flex-wrap: wrap; }
+}

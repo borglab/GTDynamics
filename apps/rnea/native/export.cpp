@@ -11,13 +11,15 @@
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <string>
 
 using namespace gtdynamics;
 using gtsam::Vector3;
 using gtsam::Vector6;
 
 int main(int argc, char** argv) {
-  if (argc != 2) return 1;
+  const bool forward = argc == 3 && std::string(argv[2]) == "--forward";
+  if (argc != 2 && !forward) return 1;
   const auto robot = CreateRobotFromFile(argv[1]).fixLink("base");
   const Slice slice(0);
   const Kinematics kin;
@@ -32,7 +34,8 @@ int main(int argc, char** argv) {
     columns.push_back(WrenchKey(joint->child()->id(), joint->id()));
   for (const auto& joint : joints)
     columns.push_back(WrenchKey(joint->parent()->id(), joint->id()));
-  for (const auto& joint : joints) columns.push_back(TorqueKey(joint->id()));
+  for (const auto& joint : joints)
+    columns.push_back(forward ? JointAccelKey(joint->id()) : TorqueKey(joint->id()));
 
   const auto upper = robot.link("upper")->id();
   const auto load = ContactWrenchKey(upper, 0, 0);
@@ -58,15 +61,16 @@ int main(int argc, char** argv) {
     gtsam::Values initial;
     for (const auto& joint : joints) {
       const int j = joint->id();
-      double q, v, a;
-      if (!(std::cin >> q >> v >> a)) return 1;
+      double q, v, input;
+      if (!(std::cin >> q >> v >> input)) return 1;
+      const auto prescribed = forward ? TorqueKey(j) : JointAccelKey(j);
       for (const auto& [key, value] : {std::pair{JointAngleKey(j), q},
                                        std::pair{JointVelKey(j), v},
-                                       std::pair{JointAccelKey(j), a}}) {
+                                       std::pair{prescribed, input}}) {
         graph.addPrior(key, value, scalar);
         initial.insert(key, value);
       }
-      InsertTorque(&initial, j, 0, 0.);
+      initial.insert(forward ? JointAccelKey(j) : TorqueKey(j), 0.0);
       InsertWrench(&initial, joint->parent()->id(), j, 0, Vector6::Zero());
       InsertWrench(&initial, joint->child()->id(), j, 0, Vector6::Zero());
     }
@@ -82,7 +86,7 @@ int main(int argc, char** argv) {
     external << Vector3(0.07, 0, 0).cross(f), f;
     graph.addPrior(load, external, spatial);
     initial.insert(load, external);
-    // Substitute q, qdot, qddot, poses, twists and the applied wrench.
+    // Substitute q, qdot, qddot or torque, poses, twists and the applied wrench.
     // The remaining residuals are affine, so linearization at zero is exact.
     auto fixed = initial;
     gtsam::Values zero;
@@ -130,9 +134,12 @@ int main(int argc, char** argv) {
                               .violationVector(all, false);
     if (!residual.allFinite() || residual.cwiseAbs().maxCoeff() > 1e-9) return 5;
 
-    // One record per sample: torques, RHS, then (row-major index, value)
+    // One record per sample: solved joint quantities, RHS, then (row-major index, value)
     // pairs for the sparse matrix. Suppress only floating-point roundoff.
-    for (const auto& joint : joints) std::cout << Torque(result, joint->id()) << ' ';
+    for (const auto& joint : joints) {
+      const int j = joint->id();
+      std::cout << (forward ? JointAccel(result, j) : Torque(result, j)) << ' ';
+    }
     for (size_t i = 0; i < n; ++i) std::cout << b(i) << ' ';
     for (size_t i = 0; i < n; ++i)
       for (size_t j = 0; j < n; ++j)

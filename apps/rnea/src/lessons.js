@@ -1,14 +1,14 @@
-export const chapters = ['The model', 'Motion factors', 'Wrench factors', 'Conditioning', 'Elimination', 'Evaluate DAG', 'Applications'];
+const chapters = ['The model', 'Motion factors', 'Wrench factors', 'Conditioning', 'Elimination', 'Evaluate DAG', 'Applications'];
 
 // A step selects a drawing, an equation, and one group in the native graph.
 function step(title, text, equation, factor, view, link = 2) {
   return { title, text, equation, factor, view, link };
 }
 
-export const sections = [
+const sections = [
   [
     { ...step('One graph for the whole arm', 'Each circle is a variable. Each square enforces an equation that must hold exactly. Together the six families of GTDynamics factors describe the arm’s physics. The graph leaves the choice of inputs, outputs and computation order open.', 'physics', 'balance', 'path', 0), phase: 'physics' },
-    { ...step('What makes this inverse dynamics?', 'Given a desired motion and applied forces, what torques must the motors supply? The small gray squares specify data for this example. We’ll inspect the physical factors, then condition on the known quantities and derive RNEA by elimination.', 'inverse', 'torque', 'path', 0), phase: 'model' },
+    { ...step('Which quantities do we know?', 'The same 18 physical equations support two questions. Prescribe joint accelerations to find torques with RNEA, or prescribe torques to find accelerations with ABA. The gray squares here show the inverse dynamics choice.', 'choices', 'torque', 'path', 0), phase: 'model' },
     step('Attach a frame to each link', 'Place the origin at the center of mass (COM). Its axes rotate with the link. The pose T maps these local coordinates into the world. Red, green and blue mark x, y and z.', 'frame', 'pose', 'frame'),
     step('Find the joint screw', 'The shoulder turns about its hinge. The COM also translates because it is offset from that hinge. The screw S stacks the unit axis and the linear velocity at the COM for a unit joint rate. Here r points from hinge to COM.', 'screw', 'pose', 'screw'),
     step('Compose local poses', 'The home transform M connects parent and child COM frames at zero angle. Multiply by the exponential of the child-frame screw to get the relative pose at angle q. Repeat along the chain.', 'poe', 'pose', 'frames'),
@@ -24,17 +24,17 @@ export const sections = [
   ],
   [
     step('Compute the inertial wrench', 'Spatial inertia G converts the twist to momentum. Differentiate momentum in the moving frame to find the wrench D required by the motion. The upper three entries are moment, the lower three are force.', 'inertia', 'balance', 'velocity'),
-    step('Balance a single link', 'The incoming joint wrench, the reaction Rᵢ₊₁ from the next joint, gravity and any applied load must sum to D. At the tip R₄ is zero. Switch on the 30 N load to see where the push acts on link 2. We’ll recover its effect on torque when we evaluate the DAG.', 'balance', 'balance', 'gravity'),
+    step('Balance a single link', 'The incoming joint wrench, the reaction Rᵢ₊₁ from the next joint, gravity and any applied load must sum to D. At the tip R₄ is zero. Switch on the 30 N load to see where the push acts on link 2. Both algorithms use this same balance equation.', 'balance', 'balance', 'gravity'),
     step('Connect the two wrenches', 'At joint i, the child feels Fᵢ and the parent feels the reaction Rᵢ. Their COM frames differ. Express the wrenches at the same point and in the same axes and they sum to zero.', 'r-equivalence', 'equivalence', 'frames'),
     step('Project onto the joint', 'Only the component that does work along the allowed motion reaches the motor. At the hinge this is the axial moment. In the COM frame the linear part of S also picks up the force lever arm.', 'torque', 'torque', 'screw'),
   ],
   [
-    { ...step('Choose the known variables', 'Prescribe joint angles, rates and accelerations and the load on link 2. Forward kinematics supplies four poses and four twists. Conditioning means substituting these 18 known blocks, shaded blue, into every equation. Each link’s twist derivative A remains unknown.', 'known', 'twist', 'path', 0), phase: 'known' },
-    { ...step('Condition the graph', 'The remaining factors give 63 linear equations for 63 unknowns, with no cost function. Each matrix row block is a constraint and each column block is a variable. Teal marks the block we’ll solve for. Compare Original and RNEA to see the same equations in two orders.', 'conditioned', 'acceleration', 'path', 0), phase: 'conditioned' },
+    { ...step('Choose the known variables', 'Fix joint angles, rates and the load. Kinematics gives the four poses and four twists. Substitute these 15 blue variables. Keep the three purple joint accelerations as inputs to the algorithm. Each link’s twist derivative A remains unknown.', 'known', 'twist', 'path', 0), phase: 'known' },
+    { ...step('Condition the graph', 'For any joint accelerations u, we have 63 linear equations for 63 unknowns. The three purple columns multiply u. They stay on the right as we move each teal pivot onto the diagonal. Compare Original and RNEA to see the same equations in two orders.', 'conditioned', 'acceleration', 'path', 0), phase: 'conditioned' },
   ],
   [
     { ...step('Eliminate one variable at a time', 'Eliminate torques, then wrench pairs, then accelerations. At each step the chosen variable occurs in just one remaining equation. Move that row and column together onto the diagonal. Watch the zeros accumulate below each pivot.', 'ordering', 'torque', 'path', 0), phase: 'build' },
-    { ...step('The complete DAG', 'Permuting rows with P and columns with Q makes the matrix block upper triangular. Each nonzero block right of a pivot gives an input arrow in the DAG. All 13 assignments are ready. Evaluation starts at the bottom with A₀.', 'dag', 'acceleration', 'path', 0), phase: 'ready' },
+    { ...step('The complete DAG', 'Permuting rows with P and columns with Q makes the matrix block upper triangular. Each nonzero block to the right of a pivot gives an arrow in the DAG. The purple roots supply joint accelerations. All 13 assignments are ready. Evaluation starts with A₀.', 'dag', 'acceleration', 'path', 0), phase: 'ready' },
   ],
   [
     { ...step('Evaluate in reverse order', 'Back-substitute from the bottom row up. First propagate accelerations to the tip. Then bring wrenches back to the base and project them onto the joint screws. Switch to Robot to see the vectors on the arm.', 'evaluation', 'acceleration', 'path', 0), phase: 'run' },
@@ -47,7 +47,12 @@ export const sections = [
     step('Recover acceleration', 'With zero acceleration and no applied load, RNEA returns velocity bias plus gravity. Zero the rates too to isolate gravity. Subtract these terms and the load torque from the motor torque, then solve for acceleration.', 'direct', 'torque', 'terms', 0),
   ],
 ];
-export const steps = sections.flatMap((part, chapter) => part.map(item => ({ ...item, chapter })));
+export function tutorial(names, groups) {
+  return { chapters: names, sections: groups,
+    steps: groups.flatMap((part, chapter) => part.map(item => ({ ...item, chapter }))) };
+}
+export const physics = tutorial(chapters.slice(0, 3), sections.slice(0, 3));
+export const inverse = tutorial(chapters.slice(3), sections.slice(3));
 
 export const factors = {
   pose: {

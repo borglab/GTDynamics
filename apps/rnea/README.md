@@ -11,11 +11,12 @@ From `apps`, use Node 22 or newer and run the following commands.
 
 ```sh
 npm ci
-npm run dev --workspace rnea
+npm run dev
 ```
 
-Open <http://127.0.0.1:3011/#s1> or use the [shared launcher](../README.md)
-and select RNEA. Direct URLs support `#s1` through `#s26`. Arrow keys step
+Open <http://localhost:3000/rnea/#s1> or select RNEA in the [launcher](../README.md).
+Direct URLs support `#s1` through `#s10`. Old elimination links `#s17` through
+`#s26` map to these ten steps. Arrow keys step
 through the explanation. M starts or pauses the prescribed motion. Keys 1–3
 change playback speed without changing the dynamics. Drag the arm view to
 orbit and scroll to zoom.
@@ -25,30 +26,38 @@ builder call. **All 31 factors** opens the complete one-slice graph.
 
 ## From the model to the algorithm
 
-- Steps 1–16 introduce the 18 physical factors, the prescribed values and frame conventions.
-- Steps 17–18 fix the joint inputs, poses, twists and applied load. The remaining
-  graph contains 13 linear equality constraints over 13 variable blocks.
-- Step 19 eliminates the three motor torques, the paired reaction and incoming
+Start with [Arm Physics](../arm-physics/README.md) for the frame conventions
+and 18 physical factors. The [ABA tutorial](../aba/README.md) uses the same
+system with a different choice of root variables.
+
+- Steps 1–2 fix angles, rates, poses, twists and the applied load.
+  The 13 remaining constraints relate 13 unknown blocks to three free
+  joint acceleration inputs.
+- Step 3 eliminates the three motor torques, the paired reaction and incoming
   wrenches from base to tip, then the twist derivatives from tip to base.
   Each variable touches one remaining square with an invertible frontal block.
   Rearranging that equation gives a deterministic assignment and leaves no constraint on its inputs.
-- Step 20 shows the complete directed acyclic graph before evaluation.
-- Steps 21–22 evaluate the assignments in reverse order and compare the
-  torques against a direct C++ QR solve. Steps 23–26 explore applications.
+- Step 4 shows the complete directed acyclic graph before evaluation.
+- Steps 5–6 evaluate the assignments in reverse order and compare the
+  torques against a direct C++ QR solve. Steps 7–10 explore applications.
 
-In steps 19 and 21, **Play steps** animates one phase and stops at its end.
+In steps 3 and 5, **Play steps** animates one phase and stops at its end.
 The variable buttons and arrow keys let you inspect individual operations.
-The separate motion controls change the prescribed sample.
+The separate motion controls change the prescribed sample. In step 5,
+edit any purple joint acceleration to evaluate the same DAG with a different
+input. Changing the sample or leaving the step restores the prescribed motion.
 
 ### Reading the matrix
 
-In steps 18–22, **Matrix** and **Robot** switch the view beside the graph.
+In steps 2–6, **Matrix** and **Robot** switch the view beside the graph.
 **Original** groups variables by quantity in the native system. **Follow steps**
 moves each constraint row and the matching variable column to the next diagonal
 position during elimination. **RNEA** previews the final permutation.
 
-The 13 × 13 block grid represents 63 scalar rows and columns. The 13 teal
-pivots and 14 blue input blocks contain dots for individual nonzero entries.
+The common system has 63 rows and 66 columns. The first 13 column
+blocks contain the 63 unknown scalars. Purple columns on the right contain
+the coefficients of the three inputs. In the ordered view, each of the 13
+teal pivots and 17 dependency blocks contains dots for its nonzero entries.
 Blocks occupy equal space for readability. Hover over a block to locate its
 constraint or assignment in the graph, or select it to see its dimensions,
 coefficients and the corresponding right-hand side. The full RNEA permutation
@@ -122,15 +131,20 @@ cmake -S . -B build
 cmake --build build --target rnea_export -j 4
 node apps/rnea/native/record.mjs
 cd apps
-npm test --workspace rnea
-npm run build --workspace rnea
+npm test --workspace rnea --workspace aba
+npm run build
 ```
 
 The exporter reads gravity magnitude, load magnitude and three triples of
-joint angle, rate and acceleration from standard input. The recording script
+joint angle, rate and acceleration from standard input. With `--forward`,
+the third number of each triple is the applied torque. The recording script
 writes the exact prescribed joint samples to `src/motion.json` and the
 comparison torques to `src/torques.json` in case-major order. The sparse
 coefficient matrix and right-hand sides are saved in `src/matrix.json`.
+The script combines the torque and acceleration columns from the two
+native systems, verifies their shared spatial columns and uses the zero-drive
+right-hand side to recover the system before either input is bound.
+It also saves the forward QR results in `../aba/src/accelerations.json`.
 The recorder matches equation blocks to graph factors by their variable
 scopes. Entries of magnitude at most 1e-12 are omitted from the display
 matrix only. Constant coefficients are stored once, varying coefficients

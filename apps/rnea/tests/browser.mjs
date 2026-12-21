@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
-import { steps } from '../src/lessons.js';
+import { physics, inverse } from '../src/lessons.js';
+import { lessons as aba } from '../../aba/src/tutorial.js';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const browser = await chromium.launch({
@@ -22,7 +23,7 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   page.on('response', r => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) errors.push(r.url()); });
   const url = 'http://127.0.0.1:' + server.httpServer.address().port + base;
-  await page.goto(url + '#rnea');
+  await page.goto(url + '#arm-physics');
   const app = page.frameLocator('iframe');
   await app.locator('.scene[data-ready=true][data-geometry=procedural]').waitFor();
   assert(await app.locator('footer').evaluate(node => node.getBoundingClientRect().bottom <= innerHeight));
@@ -31,31 +32,45 @@ try {
   await app.locator('main:not([data-frame="0"])').waitFor();
   await app.getByLabel('Pause motion', { exact: true }).click();
   await time.fill('70');
-  for (let i = 0; i < steps.length; i++) {
-    await app.getByLabel('Jump to step').selectOption(String(i));
-    assert.equal(await app.locator('.lesson h2').textContent(), steps[i].title);
-    await app.locator('.lesson .equation svg').waitFor();
-    if (steps[i].phase) continue;
-    await app.getByRole('button', { name: 'GTDynamics factors' }).click();
-    assert(await app.locator('.lesson .factor svg').isVisible());
-    assert.equal(await app.locator('.lesson .values tbody tr').count(), 3);
-    await app.getByRole('button', { name: 'Theory', exact: true }).click();
-    assert.equal(await time.inputValue(), '70');
+  let steps = physics.steps;
+  async function visitLessons() {
+    for (let i = 0; i < steps.length; i++) {
+      await app.getByLabel('Jump to step').selectOption(String(i));
+      assert.equal(await app.locator('.lesson h2').textContent(), steps[i].title);
+      await app.locator('.lesson .equation svg').waitFor();
+      if (steps[i].phase) continue;
+      await app.getByRole('button', { name: 'GTDynamics factors' }).click();
+      assert(await app.locator('.lesson .factor svg').isVisible());
+      assert.equal(await app.locator('.lesson .values tbody tr').count(), 3);
+      await app.getByRole('button', { name: 'Theory', exact: true }).click();
+      assert.equal(await time.inputValue(), '70');
+    }
   }
+  await visitLessons();
   const jump = phase => app.getByLabel('Jump to step').selectOption(String(steps.findIndex(s => s.phase === phase)));
   const graph = app.locator('.graph-side');
   const outputs = app.locator('.torques output');
   await jump('physics');
   assert.equal(await graph.locator('.factor-node').count(), 18);
-  await jump('known');
-  assert.equal(await graph.locator('.known').count(), 18);
+  async function switchTo(appName, tutorial) {
+    await app.locator('.tutorials').getByText(appName, { exact: true }).click();
+    await app.locator('.tutorials [aria-current=page]').filter({ hasText: appName }).waitFor();
+    await app.locator('.scene[data-ready=true]').waitFor();
+    steps = tutorial.steps;
+    await time.fill('70');
+    await visitLessons();
+    await jump('known');
+    assert.equal(await graph.locator('.known').count(), 15);
+    assert.equal(await graph.locator('.root').count(), 3);
+  }
+  await switchTo('RNEA', inverse);
   await jump('conditioned');
   assert.match(await graph.locator('.graph-head').innerText(), /Linear constraints/);
   assert.match(await app.locator('.lesson-body p').innerText(), /63 linear equations for 63 unknowns/);
   const matrix = app.locator('.matrix');
   await matrix.locator('svg').waitFor();
   const below = async () => Number(await matrix.locator('svg').getAttribute('data-below'));
-  assert.equal(await matrix.locator('.block').count(), 27);
+  assert.equal(await matrix.locator('.block').count(), 30);
   assert.equal(await matrix.locator('.pivot').count(), 13);
   assert(await below() > 0);
   await matrix.getByRole('button', {name: 'RNEA', exact: true}).click();
@@ -90,7 +105,7 @@ try {
     assert.deepEqual(await outputs.allTextContents(), ['—','—','—']);
   }
   await app.locator('footer .next').click();
-  assert.equal(await graph.locator('.assignment path').count(), 14);
+  assert.equal(await graph.locator('.assignment path').count(), 17);
   assert.match(await app.locator('.dag-note').innerText(), /0 evaluated/);
   await app.locator('footer .next').click();
   for (let n = 1; n <= 13; n++) {
@@ -100,6 +115,10 @@ try {
     assert.equal((await outputs.allTextContents()).filter(t => t !== '—').length, Math.max(0, n-10));
   }
   const before = await outputs.allTextContents();
+  await app.getByLabel('Input q̈₂').fill('5');
+  assert.notDeepEqual(await outputs.allTextContents(), before);
+  await app.getByRole('button', { name: 'Restore', exact: true }).click();
+  assert.deepEqual(await outputs.allTextContents(), before);
   await app.getByLabel('30 N load').check();
   const after = await outputs.allTextContents();
   assert.notEqual(before[1], after[1]);
@@ -128,19 +147,61 @@ try {
   await app.getByLabel('Gravity').uncheck();
   await app.getByText('See the C++ graph', { exact: false }).click();
   await app.locator('details[open] pre').waitFor();
+  await switchTo('ABA', aba);
+  await jump('conditioned');
+  await matrix.locator('svg').waitFor();
+  assert.equal(await matrix.locator('.block.root').count(), 3);
+  assert.equal(await matrix.locator('.pivot').count(), 10);
+  await jump('build');
+  for (let n = 1; n <= 13; ++n) {
+    await app.locator('.order button').nth(n-1).click();
+    assert.equal(await graph.locator('.assignment').count(), n);
+    assert.equal(await graph.locator('.factor-node').count(), 13-n);
+    assert.equal(await graph.locator('.root').count(), 3);
+    assert.deepEqual(await outputs.allTextContents(), ['—','—','—']);
+    if (n === 2) assert.equal(await matrix.locator('.pivot').count(), 11);
+    if (n === 3) assert.match(await app.locator('.assignment-name strong').innerText(), /τ₃.*→ q̈₃/);
+  }
+  await jump('ready');
+  assert.equal(await below(), 0);
+  assert.equal(await matrix.locator('.pivot').count(), 13);
+  assert(await graph.locator('.command').count() > 3);
+  assert.match(await app.locator('.dag-note').innerText(), /0 evaluated/);
+  await jump('run');
+  for (let n = 1; n <= 13; ++n) {
+    await app.locator('.order button').nth(n-1).click();
+    assert.equal(await graph.locator('.evaluated').count(), n);
+    assert.equal((await outputs.allTextContents()).filter(t => t !== '—').length, Math.floor((n+1)/4));
+  }
+  const driven = await outputs.allTextContents();
+  await graph.locator('g.root').last().hover();
+  assert(await graph.locator('g.related').count() > 2);
+  await app.getByLabel('Input τ₃').fill('1.25');
+  assert.notDeepEqual(await outputs.allTextContents(), driven);
+  await app.getByLabel('Drive').uncheck();
+  assert.equal(await app.getByLabel('Input τ₃').inputValue(), '0');
+  assert.notDeepEqual(await outputs.allTextContents(), driven);
+  assert.equal(await graph.locator('.evaluated').count(), 13);
+  await jump('solved');
+  for (const drive of [false,true]) for (const gravity of [false,true]) for (const load of [false,true]) {
+    await app.getByLabel('Drive').setChecked(drive);
+    await app.getByLabel('Gravity').setChecked(gravity);
+    await app.getByLabel('30 N load').setChecked(load);
+    assert(parseFloat(await app.locator('.max-error').innerText()) < 1e-9);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   assert(await app.locator('main').evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await page.goto(url + 'rnea/#s20');
   await page.locator('.scene[data-ready=true]').waitFor();
-  assert.equal(await page.locator('.lesson h2').textContent(), steps[19].title);
+  assert.equal(await page.locator('.lesson h2').textContent(), inverse.steps[3].title);
   assert.equal(await page.locator('.matrix svg').getAttribute('data-below'), '0');
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await page.keyboard.press('ArrowRight');
-  assert.equal(new URL(page.url()).hash, '#s21');
+  assert.equal(new URL(page.url()).hash, '#s5');
   await page.keyboard.press('Home');
   assert.equal(new URL(page.url()).hash, '#s1');
   assert.deepEqual(errors, []);
-  console.log('PASS RNEA virtual site prefix, 26 lessons, conditioning, elimination, DAG playback, direct QR and sparse matrix, graph selection and mobile');
+  console.log('PASS Arm Physics, RNEA and ABA under the site prefix, 35 lessons, conditioning, elimination, DAG playback, direct QR and sparse matrix, graph selection and mobile');
 } finally {
   await browser.close();
   server.httpServer.closeAllConnections();

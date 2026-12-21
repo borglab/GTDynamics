@@ -1,6 +1,6 @@
 // One time slice. F_i is the wrench on child i and R_i is the reaction
 // on its parent, both at their respective centers of mass.
-export function factorGraph(view, compact = false) {
+export function factorGraph(view, compact = false, forward = false) {
   const full = view === 'full', motion = view !== 'dynamics', forces = view !== 'motion';
   const nodes = {}, factors = [];
   const sub = i => '₀₁₂₃'[i];
@@ -33,7 +33,7 @@ export function factorGraph(view, compact = false) {
     if (motion) {
       for (const [j, key] of [q,v,a].entries()) {
         node(key, ['q','q̇','q̈'][j]+sub(i), x[j]+(full ? 68 : 51), mid-(tall ? 32 : 14));
-        prior(key, 0, tall ? -54 : -29);
+        if (!forward || key !== a) prior(key, 0, tall ? -54 : -29);
       }
       add('pose', 'P', i, x[0], mid, ['T'+p, T, q]);
       add('twist', 'V', i, x[1], mid, ['V'+p, V, q, v]);
@@ -43,6 +43,7 @@ export function factorGraph(view, compact = false) {
       node(F, 'F'+sub(i), x[4], y);
       node(R, 'R'+sub(i), x[3], mid);
       node(tau, 'τ'+sub(i), x[6], y);
+      if (forward) prior(tau, 0, tall ? -54 : -29);
       add('equivalence', 'E', i, x[4], mid, [F,R,...(full ? [q] : [])]);
       add('balance', 'W', i, x[3], y, [A,F,...(i < 3 ? ['R'+(i+1)] : []),
         ...(full ? [T,V] : []), ...(i === 2 ? ['load'] : [])]);
@@ -59,6 +60,12 @@ export function factorGraph(view, compact = false) {
 export function edge(f, node, tall = false) {
   const { x, y } = f, { x: u, y: v, key } = node;
   const line = 'M' + x + ' ' + y;
+  if (f.kind === 'equivalence' && key.startsWith('a'))
+    return line + ' Q' + (x-86) + ' ' + (y+68) + ' ' + u + ' ' + v;
+  if (f.kind === 'torque' && key.startsWith('A'))
+    return line + ' Q' + (x-94) + ' ' + (y+(y===v ? 44 : -44)) + ' ' + u + ' ' + v;
+  if (f.kind === 'torque' && key.startsWith('a'))
+    return line + ' Q' + (x-165) + ' ' + (y+18) + ' ' + u + ' ' + v;
   if (tall && f.kind === 'equivalence' && key.startsWith('q'))
     return line + ' C' + (x-105) + ' ' + (y-165) + ' ' + (u+110) + ' ' + (y-165) + ' ' + u + ' ' + v;
   if (tall && f.kind === 'acceleration' && key.startsWith('q'))
