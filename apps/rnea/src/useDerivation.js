@@ -35,7 +35,7 @@ export function useDerivation(lesson) {
     if (running.value) {
       switch (kind) {
         case 'prior': return 'Start at the root. The base is fixed, so its twist derivative is zero. Gravity enters each link balance as a force.';
-        case 'acceleration': return 'Carry ' + label('A'+(i-1)) + ' into link ' + i + ' and add the joint acceleration and velocity bracket. The arrows on the arm show physical COM and angular acceleration.';
+        case 'acceleration': return 'Carry ' + label('A'+(i-1)) + ' into link ' + i + ' and add the joint acceleration and velocity bracket. The Robot view shows physical COM and angular acceleration.';
         case 'balance': return i === 3 ? 'Begin the backward pass at the free tip. The elbow supplies the forearm’s inertial demand minus gravity.' :
           'Subtract the child reaction ' + label('R'+(i+1)) + ' and gravity from link ' + i + '’s inertial demand.' + (i === 2 ? ' Subtract the applied wrench here too.' : '');
         case 'equivalence': return 'Transfer the wrench on link ' + i + ' to its parent’s center of mass and reverse its sign. This is the reaction ' + name + '.';
@@ -43,11 +43,11 @@ export function useDerivation(lesson) {
       }
     }
     switch (kind) {
-      case 'torque': return 'Only the torque factor touches ' + name + '. Replace its square with an arrow from ' + label('F'+i) + '. This records how to obtain the torque once the wrench is available.';
+      case 'torque': return 'Only the torque factor touches ' + name + '. Move its row and the torque column to the next pivot. The other block in that row gives the arrow from ' + label('F'+i) + '.';
       case 'equivalence': return 'Only the action–reaction factor still touches ' + name + '. The assignment will transform the child wrench into the parent frame and reverse its sign.';
       case 'balance': return 'The remaining balance factor determines ' + name + ' from the link acceleration' + (i === 3 ? ' alone. There is no distal reaction at the free tip.' : ' and the next joint’s reaction. Each becomes a parent in the DAG.');
       case 'acceleration': return 'With the wrenches eliminated, the acceleration factor is the only square touching ' + name + '. Keep the dependence on ' + label('A'+(i-1)) + ' and continue toward the base.';
-      case 'prior': return 'The fixed-base constraint gives the first assignment to evaluate, A₀ ← 0. All 13 squares are gone. The directed graph is complete and ready for back-substitution.';
+      case 'prior': return 'The fixed-base constraint gives A₀ ← 0. This last pivot has no input blocks to its right, so back-substitution will begin here. The directed graph is complete.';
     }
   });
 

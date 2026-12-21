@@ -1,18 +1,16 @@
 // Solve each prescribed sample independently with native GTDynamics factors.
-#include <gtdynamics/cmopt/ConstraintManifold.h>
 #include <gtdynamics/dynamics/Dynamics.h>
 #include <gtdynamics/factors/ConstVarFactor.h>
 #include <gtdynamics/kinematics/Kinematics.h>
 #include <gtdynamics/mechanics/Mechanics.h>
 #include <gtdynamics/universal_robot/sdf.h>
 #include <gtdynamics/utils/values.h>
-#include <gtsam/linear/GaussianBayesNet.h>
-#include <gtsam/linear/GaussianFactorGraph.h>
-#include <gtsam/linear/JacobianFactor.h>
 #include <gtsam/constrained/NonlinearEqualityConstraint.h>
 
+#include <Eigen/QR>
 #include <iomanip>
 #include <iostream>
+#include <map>
 
 using namespace gtdynamics;
 using gtsam::Vector3;
@@ -25,24 +23,23 @@ int main(int argc, char** argv) {
   const Kinematics kin;
   const Mechanics mech;
   const auto joints = robot.joints();  // J1, J2, J3 in name order
-  // One variable block per assignment. R is the reaction on the parent, F the
-  // incoming wrench on the child. Eliminate toward the tip, then back to A0.
-  gtsam::Ordering order;
-  for (const auto& joint : joints) order.push_back(TorqueKey(joint->id()));
-  for (const auto& joint : joints) {
-    order.push_back(WrenchKey(joint->parent()->id(), joint->id()));
-    order.push_back(WrenchKey(joint->child()->id(), joint->id()));
-  }
-  for (auto it = joints.rbegin(); it != joints.rend(); ++it)
-    order.push_back(TwistAccelKey((*it)->child()->id()));
-  order.push_back(TwistAccelKey(robot.link("base")->id()));
+  // Group columns by physical quantity. QR selects its own pivots,
+  // independently of the elimination order used by the walkthrough.
+  gtsam::KeyVector columns{TwistAccelKey(robot.link("base")->id())};
+  for (const auto& joint : joints)
+    columns.push_back(TwistAccelKey(joint->child()->id()));
+  for (const auto& joint : joints)
+    columns.push_back(WrenchKey(joint->child()->id(), joint->id()));
+  for (const auto& joint : joints)
+    columns.push_back(WrenchKey(joint->parent()->id(), joint->id()));
+  for (const auto& joint : joints) columns.push_back(TorqueKey(joint->id()));
 
   const auto upper = robot.link("upper")->id();
   const auto load = ContactWrenchKey(upper, 0, 0);
-  // These input factors are substituted exactly before either solve.
+  // These input factors are substituted exactly before assembly.
   const auto scalar = gtsam::noiseModel::Unit::Create(1);
   const auto spatial = gtsam::noiseModel::Unit::Create(6);
-  std::cout << std::setprecision(15);
+  std::cout << std::setprecision(17);
 
   double gravity, push;
   while (std::cin >> gravity >> push) {
@@ -89,43 +86,58 @@ int main(int argc, char** argv) {
     // The remaining residuals are affine, so linearization at zero is exact.
     auto fixed = initial;
     gtsam::Values zero;
-    for (const auto key : order) {
+    std::map<gtsam::Key, size_t> offset;
+    size_t n = 0;
+    for (const auto key : columns) {
+      offset[key] = n;
+      n += initial.at(key).dim();
       zero.insert(key, initial.at(key));
       fixed.erase(key);
     }
     const auto conditioned = ConstVarGraph(graph, fixed);
-    // Reference calculation. Every factor is an equality. The 63 scalar
-    // constraints fix all 63 unknowns, so initial projection is the entire
-    // manifold solve. No cost factors or free tangent coordinates remain.
-    using Equalities = gtsam::NonlinearEqualityConstraints;
-    const auto constraints = std::make_shared<Equalities>(
-        Equalities::FromCostGraph(conditioned));
-    if (constraints->dim() != 63 || zero.dim() != 63) return 2;
-    const ConstraintManifold manifold(constraints, zero);
-    const auto& result = manifold.values();
-    if (manifold.dim() != 0) return 3;
+    const auto equations = gtsam::NonlinearEqualityConstraints::FromCostGraph(conditioned);
+    if (n != 63 || equations.dim() != n || equations.size() != columns.size()) return 2;
 
-    // Check even the equations removed by substitution, in physical units.
-    auto all = fixed;
-    all.insert(result);
-    const auto residual = Equalities::FromCostGraph(graph).violationVector(all, false);
-    if (!residual.allFinite() || residual.cwiseAbs().maxCoeff() > 1e-9) {
-      std::cerr << "Maximum constraint violation " << residual.cwiseAbs().maxCoeff() << '\n';
-      return 4;
+    // Each unscaled residual is A_i x - b_i. Stack those rows in graph order.
+    gtsam::Matrix A = gtsam::Matrix::Zero(n, n);
+    gtsam::Vector b(n);
+    size_t row = 0;
+    for (const auto& equation : equations) {
+      std::vector<gtsam::Matrix> blocks(equation->size());
+      b.segment(row, equation->dim()) = -equation->unwhitenedError(zero, &blocks);
+      for (size_t j = 0; j < blocks.size(); ++j) {
+        const auto col = offset.at(equation->keys()[j]);
+        A.block(row, col, equation->dim(), blocks[j].cols()) = blocks[j];
+      }
+      row += equation->dim();
     }
 
-    // Cross-check the app's elimination order using GTSAM's linear algebra.
-    // QR triangularizes the square equality system. Back-substitute only
-    // after the complete DAG has been built. No probabilities are assigned.
-    const auto linear = conditioned.linearize(zero);
-    const auto dag = linear->eliminateSequential(order, gtsam::EliminateQR);
-    if (dag->size() != order.size() || conditioned.size() != order.size()) return 5;
-    const auto solved = zero.retract(dag->optimize());
-    for (const auto key : order)
-      if (!solved.at(key).equals_(result.at(key), 1e-8)) return 6;
+    // Direct solution of the square system. No normal equations or damping.
+    const Eigen::ColPivHouseholderQR<gtsam::Matrix> qr(A);
+    if (qr.rank() != A.cols()) return 3;
+    const gtsam::Vector x = qr.solve(b);
+    if (!x.allFinite() || (A * x - b).lpNorm<Eigen::Infinity>() > 1e-10) return 4;
 
-    // Record only the independent constraint-manifold result.
+    // Verify every original equation in physical units, including the ones
+    // removed by substitution.
+    gtsam::VectorValues delta;
+    for (const auto key : columns)
+      delta.insert(key, x.segment(offset.at(key), zero.at(key).dim()));
+    const auto result = zero.retract(delta);
+    auto all = fixed;
+    all.insert(result);
+    const auto residual = gtsam::NonlinearEqualityConstraints::FromCostGraph(graph)
+                              .violationVector(all, false);
+    if (!residual.allFinite() || residual.cwiseAbs().maxCoeff() > 1e-9) return 5;
+
+    // One record per sample: torques, RHS, then (row-major index, value)
+    // pairs for the sparse matrix. Suppress only floating-point roundoff.
     for (const auto& joint : joints) std::cout << Torque(result, joint->id()) << ' ';
+    for (size_t i = 0; i < n; ++i) std::cout << b(i) << ' ';
+    for (size_t i = 0; i < n; ++i)
+      for (size_t j = 0; j < n; ++j)
+        if (std::abs(A(i, j)) > 1e-12)
+          std::cout << i * n + j << ' ' << A(i, j) << ' ';
     std::cout << '\n';
   }
 }

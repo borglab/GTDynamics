@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppAbstract from '../../shared/paper/AppAbstract.vue';
 import AppPaper from '../../shared/paper/AppPaper.vue';
 import { cases, decompose, intervals, period, kinematics, rnea } from './dynamics.js';
@@ -14,6 +14,8 @@ import frames from './motion.json';
 import native from './torques.json';
 import source from '../native/export.cpp?raw';
 
+// The recorded matrix is only needed from the conditioning chapter onward.
+const SparseMatrix = defineAsyncComponent(() => import('./SparseMatrix.vue'));
 const equations = new DOMParser().parseFromString(math, 'text/html');
 const equation = id => equations.getElementById(id).innerHTML;
 const colors = ['#63dfcc', '#ffaf63', '#b39cff'];
@@ -27,6 +29,13 @@ const { phase, running, interactive, cursor, auto, sequence, plan, current, labe
   assignment, equationId, explanation, seekStep, playSteps } = useDerivation(lesson);
 const selected = ref(null), fullGraph = ref(null);
 const graphView = ref('dynamics');
+const matrixView = ref(true), matrixRow = ref(null), graphRow = ref(null);
+const showingMatrix = computed(() => plan.value && matrixView.value);
+watch(phase, () => {
+  matrixRow.value = graphRow.value = null;
+  if (!plan.value) matrixView.value = true;
+});
+watch(matrixView, () => { matrixRow.value = graphRow.value = null; });
 const kind = computed(() => selected.value?.kind ?? lesson.value.factor);
 const link = computed(() => selected.value?.i ??
   (lesson.value.view === 'mass' ? column.value + 1 : lesson.value.link));
@@ -129,7 +138,7 @@ function advance(delta) {
 }
 function hashChanged() { index.value = fromHash(); }
 function key(event) {
-  if (event.altKey || event.metaKey || event.ctrlKey || event.target.closest('input, select, textarea')) return;
+  if (event.altKey || event.metaKey || event.ctrlKey || event.target.closest('input, select, textarea, dialog')) return;
   switch (event.key) {
     case 'ArrowRight': case 'PageDown': advance(1); break;
     case 'ArrowLeft': case 'PageUp': advance(-1); break;
@@ -227,9 +236,14 @@ onBeforeUnmount(() => {
           <div class="visuals">
           <div ref="stage" class="stage">
             <div ref="scene" class="scene" :data-ready="ready"></div>
-            <div class="scene-head">
-              <span class="eyebrow">{{ current ? progressLabel + ' ' + label(current.key) : '3R manipulator' }}</span>
-              <button title="Reset camera" aria-label="Reset camera" @click="viewer?.reset()">
+            <div class="scene-head" :class="{switchable: plan}">
+              <div v-if="plan" class="view-mode">
+                <button :aria-pressed="matrixView" @click="matrixView = true">Matrix</button>
+                <button :aria-pressed="!matrixView" @click="matrixView = false">Robot</button>
+              </div>
+              <span v-if="showingMatrix" class="eyebrow">A · 63 × 63</span>
+              <span v-if="!plan" class="eyebrow">3R manipulator</span>
+              <button v-if="!showingMatrix" title="Reset camera" aria-label="Reset camera" @click="viewer?.reset()">
                 <svg viewBox="0 0 24 24"><path d="M3 9V3m0 6h6M4 8a9 9 0 1 1 0 8"/></svg>
               </button>
             </div>
@@ -242,6 +256,10 @@ onBeforeUnmount(() => {
               <span v-if="loaded && drawing.view !== 'mass'" class="load">30 N push</span>
               <small>Drag to orbit · Scroll to zoom</small>
             </div>
+            <SparseMatrix v-if="showingMatrix" :plan="plan" :current="current?.key" :frame="frame"
+              :sample-index="caseIndex * frames.length + frame" :phase="phase" :values="evaluated"
+              :highlighted="graphRow || selected?.id" @inspect="matrixRow = $event"
+              @pause="playing = false; seekStep(cursor)" />
           </div>
           <aside class="graph-side">
             <div class="graph-head">
@@ -250,6 +268,7 @@ onBeforeUnmount(() => {
             </div>
             <template v-if="phase">
               <ChainGraph compact :view="plan ? 'dynamics' : 'full'" :plan="plan" :phase="phase"
+                :highlighted="matrixRow" @highlight="graphRow = $event"
                 :current="current?.key" :values="evaluated" :kind="kind" :link="link" :inspecting="showFactors" @inspect="inspectNode" />
               <small v-if="!plan">Circles are variables · Squares are factors</small>
               <small v-else-if="evaluated">Teal = evaluated · Amber = current</small>
@@ -323,7 +342,7 @@ onBeforeUnmount(() => {
             <div class="values">
               <template v-if="phase === 'solved' || (showFactors && lesson.chapter === 6)">
                 <table>
-                  <thead><tr><th>N·m</th><th>{{ phase === 'solved' ? 'DAG' : 'RNEA' }}</th><th>Constraint manifold</th><th>|Δ|</th></tr></thead>
+                  <thead><tr><th>N·m</th><th>{{ phase === 'solved' ? 'DAG' : 'RNEA' }}</th><th>Direct QR</th><th>|Δ|</th></tr></thead>
                   <tbody><tr v-for="(value, i) in result.tau" :key="i"><th :style="{color: colors[i]}">J{{ i+1 }}</th>
                     <td>{{ format(value) }}</td><td>{{ format(reference[i]) }}</td><td>{{ Math.abs(value - reference[i]).toExponential(1) }}</td></tr></tbody>
                 </table>
@@ -410,19 +429,20 @@ onBeforeUnmount(() => {
         <p>Consider the torque factor for joint 2. Before elimination it constrains two variables symmetrically. Eliminating τ₂ turns that constraint into a rule for computing τ₂ given F₂. The arrow runs from F₂ to τ₂. We can record the rule before we know either value.</p>
         <div class="equation" v-html="equation('example')"></div>
         <p>After substitution, each constraint is linear in the unknowns. The chosen order gives a square, invertible coefficient block for each variable when its turn comes. Isolating it leaves no further constraint on its inputs. In the DAG, each matrix B and offset c is determined by the prescribed motion, loads and robot model.</p>
-        <h3>Independent check with a constraint manifold</h3>
-        <p>Both solvers use the same recorded joint angles, rates and accelerations. The C++ reference uses <code>ConstVarGraph</code> to substitute the known quantities and converts every remaining factor to an equality. The 63 independent scalar equations leave zero degrees of freedom. <code>ConstraintManifold</code> projects an initial guess onto that single feasible point. This projection supplies the comparison torques.</p>
-        <pre class="native-steps">const auto conditioned = ConstVarGraph(graph, fixed);
-using Equalities = gtsam::NonlinearEqualityConstraints;
-const auto constraints = std::make_shared&lt;Equalities&gt;(
-    Equalities::FromCostGraph(conditioned));
-const ConstraintManifold manifold(constraints, zero);
-const auto&amp; result = manifold.values();</pre>
-        <p>The model contains no cost terms. The projector uses Levenberg–Marquardt internally to drive constraint violations to zero. The exporter checks every original equation and also verifies the result by ordered QR elimination. GTSAM’s linear algebra types have Gaussian names, but the arrows here represent only computational dependencies.</p>
+        <h3>Why the matrix becomes block upper triangular</h3>
+        <p>In the original system, the rows follow the GTDynamics factors. The columns group accelerations, child wrenches, parent reactions and torques. Each colored tile shows one nonzero block. Tiles have equal display area so the scalar torque columns stay legible. Select one to inspect its actual dimensions, coefficients and right-hand side.</p>
+        <p>Each elimination moves the chosen variable column and its only remaining equation row to the next diagonal position. That column has zeros below the pivot. Entries to the right are the inputs to the new assignment. With all 13 blocks ordered, back-substitution starts in the bottom row at A₀.</p>
+        <div class="equation" v-html="equation('triangular')"></div>
+        <p>Here P permutes constraint rows and Q permutes variable columns. The diagonal blocks are invertible. The system becomes block upper triangular by permutation alone. The equations and their solution are unchanged.</p>
+        <h3>Independent check with direct QR</h3>
+        <p>Both calculations use the same prescribed motion. The C++ reference stacks each unscaled linear constraint into the original matrix and solves the 63 × 63 system with Eigen’s column-pivoted Householder QR. Eigen chooses its own column pivots. The exporter verifies full rank, checks the linear residual and tests every original GTDynamics equation.</p>
+        <pre class="native-steps">const Eigen::ColPivHouseholderQR&lt;gtsam::Matrix&gt; qr(A);
+if (qr.rank() != A.cols()) return 3;
+const gtsam::Vector x = qr.solve(b);</pre>
         <details id="implementation" ref="implementation"><summary>C++ source for GTDynamics and GTSAM</summary><pre>{{ source }}</pre></details>
       </template>
-      <p v-if="phase === 'solved' || lesson.chapter === 6">For the selected conditions, the largest absolute torque difference between the browser DAG and the C++ constraint manifold solution over {{ frames.length }} samples and three motors is <strong class="max-error">{{ maxError.toExponential(2) }} N·m</strong>. The traces use a separate vertical scale for each joint. Arrows show direction, with lengths chosen for readability. Playback speed changes the viewing rate only.</p>
-      <p v-else>After back-substitution, <button class="check-link" @click="go(firstStep(5)+1); stage.scrollIntoView({block:'center'})">compare the torques</button> with the saved C++ constraint manifold solution at every time sample.</p>
+      <p v-if="phase === 'solved' || lesson.chapter === 6">For the selected conditions, the largest absolute torque difference between the browser DAG and the C++ direct QR solution over {{ frames.length }} samples and three motors is <strong class="max-error">{{ maxError.toExponential(2) }} N·m</strong>. The traces use a separate vertical scale for each joint. Arrows show direction, with lengths chosen for readability. Playback speed changes the viewing rate only.</p>
+      <p v-else>After back-substitution, <button class="check-link" @click="go(firstStep(5)+1); stage.scrollIntoView({block:'center'})">compare the torques</button> with the saved C++ direct QR solution at every time sample.</p>
       <div class="samples">
         <button v-for="i in [0,1,60,120,180,240]" :key="i" :aria-label="'Show slice ' + i + ' in demo'" @click="seek(i); stage.scrollIntoView({block:'center'})">{{ frames[i].t.toFixed(3) }} s</button>
       </div>

@@ -233,3 +233,11 @@ pre { overflow: auto; font-size: 13px; line-height: 1.6; }
   .sequence-head, .spatial { font-size: 11px; }
 }
 .native-steps { padding: 15px; background: #101a25; border-radius: 8px; color: #b4d9ff; }
+.scene-head.switchable { z-index: 2; top: 12px; }
+.view-mode { display: flex; gap: 2px; padding: 2px; background: #0b131cdb; border: 1px solid var(--border); border-radius: 8px; }
+.view-mode button { background: transparent; color: var(--muted); font-size: 12px; border: none; padding: 5px 12px; border-radius: 5px; }
+.view-mode [aria-pressed=true] { color: #e5f2ff; background: #2a3c50; }
+.stage:has(.matrix) { isolation: isolate; }
+.stage .matrix { z-index: 1; }
+@media (max-width: 900px) { .stage:has(.matrix) { height: 490px; } .visuals:has(.matrix) .graph-side { height: 490px; } }
+@media (max-width: 680px) { .stage:has(.matrix) { height: clamp(480px, 138vw, 610px); } .visuals:has(.matrix) .graph-side { height: 360px; } }

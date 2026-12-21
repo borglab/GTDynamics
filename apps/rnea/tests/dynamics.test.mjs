@@ -16,7 +16,7 @@ test('every lesson has a valid equation and a native factor', () => {
   }
 });
 
-test('world-frame RNEA agrees with the constraint manifold at every sample', () => {
+test('world-frame RNEA agrees with direct QR at every sample', () => {
   assert.equal(frames.length, intervals + 1);
   assert.equal(native.length, cases.length * frames.length);
   let largest = 0;
@@ -104,7 +104,7 @@ test('conditioning and sequential elimination produce the inverse dynamics DAG',
   assert.throws(() => evaluate({ ...plan, dag: [...plan.dag].reverse() }, sample(0), cases[0]), /Missing parent/);
 });
 
-test('DAG back-substitution matches constraint manifold torques and world-frame accelerations and wrenches', async () => {
+test('DAG back-substitution matches direct QR torques and world-frame accelerations and wrenches', async () => {
   const { eliminate, evaluate } = await import('../src/elimination.js');
   const plan = eliminate();
   let largest = 0;

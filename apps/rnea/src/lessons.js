@@ -30,15 +30,15 @@ export const sections = [
   ],
   [
     { ...step('Choose the known variables', 'Prescribe joint angles, rates and accelerations and the load on link 2. Forward kinematics supplies four poses and four twists. Conditioning means substituting these 18 known blocks, shaded blue, into every equation. Each link’s twist derivative A remains unknown.', 'known', 'twist', 'path', 0), phase: 'known' },
-    { ...step('Condition the graph', 'Every remaining factor is a linear equality constraint. Four twist derivatives and six wrenches each have six components, plus three scalar torques. That gives 63 equations for 63 unknowns, with no cost function. The small square fixes A₀ at zero.', 'conditioned', 'acceleration', 'path', 0), phase: 'conditioned' },
+    { ...step('Condition the graph', 'The remaining factors give 63 linear equations for 63 unknowns, with no cost function. Each matrix row block is a constraint and each column block is a variable. Teal marks the block we’ll solve for. Compare Original and RNEA to see the same equations in two orders.', 'conditioned', 'acceleration', 'path', 0), phase: 'conditioned' },
   ],
   [
-    { ...step('Eliminate one variable at a time', 'Eliminate torques first, then wrench pairs, then accelerations. Each chosen variable appears in just one remaining constraint. Rearrange that equation to isolate the variable. Store the resulting assignment and its input dependencies for later evaluation.', 'ordering', 'torque', 'path', 0), phase: 'build' },
-    { ...step('The complete DAG', 'The 13 assignments form a directed acyclic graph (DAG). Each arrow runs from an input to a variable that uses it. The graph records how to compute every value. A₀ needs no inputs, and the torques will be evaluated last.', 'dag', 'acceleration', 'path', 0), phase: 'ready' },
+    { ...step('Eliminate one variable at a time', 'Eliminate torques, then wrench pairs, then accelerations. At each step the chosen variable occurs in just one remaining equation. Move that row and column together onto the diagonal. Watch the zeros accumulate below each pivot.', 'ordering', 'torque', 'path', 0), phase: 'build' },
+    { ...step('The complete DAG', 'Permuting rows with P and columns with Q makes the matrix block upper triangular. Each nonzero block right of a pivot gives an input arrow in the DAG. All 13 assignments are ready. Evaluation starts at the bottom with A₀.', 'dag', 'acceleration', 'path', 0), phase: 'ready' },
   ],
   [
-    { ...step('Evaluate in reverse order', 'Back-substitute through the completed DAG. Start at the base and propagate accelerations to the tip. Then bring wrenches back to the base and project each child wrench onto its joint screw. This is RNEA.', 'evaluation', 'acceleration', 'path', 0), phase: 'run' },
-    { ...step('Check the motor torques', 'Compare the browser’s DAG with GTDynamics’ C++ constraint manifold solver. Both solve the same 63 linear equalities. The feasible set is a single point. Try the 30 N push on link 2 and watch which torques change.', 'torque', 'torque', 'path', 0), phase: 'solved' },
+    { ...step('Evaluate in reverse order', 'Back-substitute from the bottom row up. First propagate accelerations to the tip. Then bring wrenches back to the base and project them onto the joint screws. Switch to Robot to see the vectors on the arm.', 'evaluation', 'acceleration', 'path', 0), phase: 'run' },
+    { ...step('Check the motor torques', 'Compare the DAG with an independent direct solve of the original 63 × 63 system. Eigen’s column-pivoted QR verifies full rank and chooses its own pivots. Change the load or gravity to see the torques change while the matrix structure stays fixed.', 'torque', 'torque', 'path', 0), phase: 'solved' },
   ],
   [
     step('Follow the tool path', 'The gripper traces a figure eight in four seconds. Inverse kinematics picks the elbow-up branch. Centered differences of the joint angles give rates and accelerations. Scrub through one cycle to compare the motors.', 'path', 'pose', 'path', 0),

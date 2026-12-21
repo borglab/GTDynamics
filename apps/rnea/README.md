@@ -34,11 +34,26 @@ builder call. **All 31 factors** opens the complete one-slice graph.
   Rearranging that equation gives a deterministic assignment and leaves no constraint on its inputs.
 - Step 20 shows the complete directed acyclic graph before evaluation.
 - Steps 21–22 evaluate the assignments in reverse order and compare the
-  torques against the C++ constraint manifold solution. Steps 23–26 explore applications.
+  torques against a direct C++ QR solve. Steps 23–26 explore applications.
 
 In steps 19 and 21, **Play steps** animates one phase and stops at its end.
 The variable buttons and arrow keys let you inspect individual operations.
 The separate motion controls change the prescribed sample.
+
+### Reading the matrix
+
+In steps 18–22, **Matrix** and **Robot** switch the view beside the graph.
+**Original** groups variables by quantity in the native system. **Follow steps**
+moves each constraint row and the matching variable column to the next diagonal
+position during elimination. **RNEA** previews the final permutation.
+
+The 13 × 13 block grid represents 63 scalar rows and columns. The 13 teal
+pivots and 14 blue input blocks contain dots for individual nonzero entries.
+Blocks occupy equal space for readability. Hover over a block to locate its
+constraint or assignment in the graph, or select it to see its dimensions,
+coefficients and the corresponding right-hand side. The full RNEA permutation
+leaves every block below the diagonal empty. Back-substitution starts at A₀
+in the bottom row and finishes with the torques at the top.
 
 ## How the comparison works
 
@@ -63,15 +78,13 @@ remaining equation is linear in the unknowns. Four twist derivatives and
 six wrenches have six components each, and the three torques are scalars.
 The 63 independent scalar equalities fix all 63 components.
 
-The saved comparison comes from `ConstraintManifold`. GTSAM’s
-`NonlinearEqualityConstraints::FromCostGraph` wraps each residual as an
-equality. There is no objective on the arm. The initial projection recovers
-the unique feasible point, leaving no tangent coordinates to optimize.
-The default retractor uses Levenberg–Marquardt internally to reduce constraint
-violations. The exporter checks the unscaled residuals of all 31 original
-equations and cross-checks all 13 solution blocks by ordered QR elimination.
-GTSAM’s Gaussian factor and Bayes net classes provide the linear algebra
-for that check. No probability distribution is assumed.
+The reference stacks the GTDynamics residuals at zero and their unscaled
+Jacobian blocks to form `Ax = b`. The residuals are affine, so this assembly is
+exact. Eigen’s column-pivoted Householder QR solves the square system in the
+original layout, independently of the RNEA ordering. The exporter requires
+rank 63, checks the infinity norm of `Ax − b` against 1e-10 and verifies
+all 31 original factor residuals against 1e-9 in their physical units.
+There is no cost function or iterative optimization.
 
 [The browser walkthrough](src/elimination.js) builds each assignment from
 the remaining factor scopes, then evaluates the completed DAG in reverse
@@ -116,7 +129,12 @@ npm run build --workspace rnea
 The exporter reads gravity magnitude, load magnitude and three triples of
 joint angle, rate and acceleration from standard input. The recording script
 writes the exact prescribed joint samples to `src/motion.json` and the
-comparison torques to `src/torques.json` in case-major order. Both solvers
+comparison torques to `src/torques.json` in case-major order. The sparse
+coefficient matrix and right-hand sides are saved in `src/matrix.json`.
+The recorder matches equation blocks to graph factors by their variable
+scopes. Entries of magnitude at most 1e-12 are omitted from the display
+matrix only. Constant coefficients are stored once, varying coefficients
+per frame, and varying right-hand sides per load case and frame. Both solvers
 use the same samples because numerical differentiation can amplify small
 differences between JavaScript engines. The browser computes the DAG solution
 and mass matrix columns locally. The static site requires no native server.

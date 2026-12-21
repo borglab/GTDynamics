@@ -138,7 +138,7 @@ export const papers = {
     next: 'rnea', nextTitle: 'RNEA',
   },
   rnea: {
-    abstract: 'Derive RNEA by eliminating linear constraints and evaluating the resulting computation graph.',
+    abstract: 'See how ordering a sparse system of dynamics constraints gives the two passes of RNEA.',
     motivation: 'The arm’s equations relate motion, forces and torques. Which quantities do we know, and which do we want? For inverse dynamics we prescribe joint motion and external loads. The choice of elimination order then determines how we compute the motor torques.',
     approach: 'Forward kinematics supplies the link poses and twists. ConstVarGraph substitutes these, the joint inputs and the applied wrench. Each remaining factor enforces a linear equality. We eliminate torques first, then wrench pairs from base to tip and finally accelerations from tip to base. Each variable appears in just one remaining factor when it is eliminated. Solving that equation for the variable gives an assignment and identifies its inputs. Once the directed acyclic graph is complete, back-substitution follows the arrows from the base acceleration to the motor torques.',
     factors: [
@@ -149,7 +149,7 @@ export const papers = {
       { name: 'WrenchEquivalenceFactor', description: 'Mechanics::wrenchEquivalenceFactors relates the two wrenches at each joint through the joint angle. Equal and opposite physical actions have different coordinates at the two COM origins.' },
       { name: 'TorqueFactor', description: 'Mechanics::torqueFactors projects the wrench on the child onto the joint screw. GTDynamics stores moment before force, paired with angular before linear velocity.' },
     ],
-    discussion: 'The browser builds the DAG from the constraint graph and evaluates its assignments in reverse elimination order. The independent C++ check uses GTDynamics’ ConstraintManifold to solve the same equalities. The assumptions are rigid links, ideal motors, a known external load and no friction. The prescribed quantities determine a unique solution. A different choice of known quantities can change the elimination order or leave degrees of freedom.',
+    discussion: 'The browser builds the DAG from the constraint graph and evaluates its assignments in reverse elimination order. The C++ reference solves the original GTDynamics equations directly with column-pivoted QR. For this serial arm, pairing each variable with its constraint exposes a block upper triangular system by permutation alone. Each link adds a fixed amount of work to the two passes. The assumptions are rigid links, ideal motors, a known external load and no friction. The prescribed quantities determine a unique solution. A different choice of known quantities can change the elimination order or leave degrees of freedom.',
     next: 'motion-planning', nextTitle: 'Motion Planning',
   },
   'motion-planning': {

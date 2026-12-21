@@ -1,8 +1,8 @@
 <div id="physics">\[ r_k(x_{\mathcal N(k)})=0,\quad k=1,\ldots,18 \]</div>
 <div id="known">\[ K=\{q,\dot q,\ddot q,T_{0:3},V_{0:3},F_e\} \]</div>
-<div id="conditioned">\[ H(K)x=b(K),\quad H(K)\in\mathbb{R}^{63\times63} \]</div>
+<div id="conditioned">\[ A(K)x=b(K),\quad A(K)\in\mathbb{R}^{63\times63} \]</div>
 <div id="ordering">\[ \tau_{1:3}\;\to\;(R_1,F_1,\ldots,R_3,F_3)\;\to\; A_{3:0} \]</div>
-<div id="dag">\[ x_j \gets c_j + \sum_{k\in\mathrm{inputs}(j)} B_{jk}\,x_k \]</div>
+<div id="dag">\[ \begin{aligned} U &= PAQ,\quad U_{ij}=0\text{ for }i>j \\ x_j &\gets c_j + \sum_{k\in\mathrm{inputs}(j)} B_{jk}\,x_k \end{aligned} \]</div>
 <div id="evaluation">\[ A_{0:3}\;\to\;(F_3,R_3,\ldots,F_1,R_1)\;\to\;\tau_{3:1} \]</div>
 <div id="reaction">\[ R_i=-X_i^\top F_i \]</div>
 <div id="incoming">\[ F_i=D_i-F_{g,i}-F_{e,i}-R_{i+1} \]</div>
@@ -33,3 +33,4 @@
 <div id="r-equivalence">\[ r_{\rm pair}=R_i+X_i^\top F_i \]</div>
 <div id="r-torque">\[ r_\tau=S_i^\top F_i-\tau_i \]</div>
 <div id="example">\[ S_2^\top F_2-\tau_2=0\quad\Longrightarrow\quad \tau_2\gets S_2^\top F_2 \]</div>
+<div id="triangular">\[ PAQ\,y=Pb,\qquad x=Qy,\qquad (PAQ)_{ij}=0\quad(i>j) \]</div>

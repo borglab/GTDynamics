@@ -1,11 +1,11 @@
 <script setup>
-import { computed, ref, useId } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { given } from './elimination.js';
 import { factors } from './lessons.js';
 import { factorGraph, edge } from './graph.js';
 
-const props = defineProps({ view: String, kind: String, link: Number, plan: Object, current: String, phase: String, values: Object, compact: Boolean, inspecting: Boolean });
-const emit = defineEmits(['inspect']);
+const props = defineProps({ view: String, kind: String, link: Number, plan: Object, current: String, phase: String, values: Object, compact: Boolean, inspecting: Boolean, highlighted: String });
+const emit = defineEmits(['inspect', 'highlight']);
 const graph = computed(() => {
   if (props.plan) return props.plan;
   const model = factorGraph(props.view, props.compact);
@@ -15,22 +15,24 @@ const graph = computed(() => {
 const tall = computed(() => props.compact && props.view === 'full');
 const arrowId = useId();
 function tone(key) {
-  return props.current === key ? 'active' : props.values?.[key] !== undefined ? 'done' : 'idle';
+  return focusKey.value === key ? 'active' : props.values?.[key] !== undefined ? 'done' : 'idle';
 }
-const parents = computed(() => graph.value.dag?.find(c => c.key === props.current)?.parents ?? []);
+const focusKey = computed(() => graph.value.dag?.find(c => c.factor.id === props.highlighted)?.key ?? props.current);
+const parents = computed(() => graph.value.dag?.find(c => c.key === focusKey.value)?.parents ?? []);
 function arrow(parent, child) {
   const a = graph.value.nodes[parent], b = graph.value.nodes[child];
   const angle = Math.atan2(b.y - a.y, b.x - a.x);
   return 'M' + a.x + ' ' + a.y + ' L' + (b.x - 18*Math.cos(angle)) + ' ' + (b.y - 18*Math.sin(angle));
 }
 const hovering = ref(null);
-const active = f => hovering.value ? hovering.value === f.id :
+watch(hovering, id => emit('highlight', id));
+const active = f => hovering.value || props.highlighted ? (hovering.value || props.highlighted) === f.id :
   (!props.phase || props.inspecting) && f.kind === props.kind && (!props.link || props.link === f.i);
 const selected = computed(() => new Set(graph.value.factors.filter(active).flatMap(f => f.keys)));
 const title = f => f.kind === 'prior' ? 'Fixed value for ' + graph.value.nodes[f.i].label :
   factors[f.kind].name + ' · ' + (f.kind === 'balance' ? 'link ' : 'joint ') + f.i;
 const name = computed(() => {
-  const f = graph.value.factors.find(f => hovering.value === f.id);
+  const f = graph.value.factors.find(f => (hovering.value || props.highlighted) === f.id);
   if (f) return title(f);
   if (props.inspecting) return factors[props.kind].name;
   if (props.phase === 'physics') return '18 physical factors';
@@ -59,7 +61,7 @@ const name = computed(() => {
         <path v-for="key in f.keys" :key="key" :d="edge(f, graph.nodes[key], tall)" />
       </g>
       <g v-for="n in graph.nodes" :key="n.key" :class="{lit: selected.has(n.key), known: phase === 'known' && given.has(n.key),
-          evaluated: values?.[n.key] !== undefined, current: current === n.key, parent: parents.includes(n.key)}">
+          evaluated: values?.[n.key] !== undefined, current: focusKey === n.key, parent: parents.includes(n.key)}">
         <circle :cx="n.x" :cy="n.y" :r="tall ? 31 : view === 'full' ? 19 : 16" />
         <text :x="n.x" :y="n.y + (tall ? 11 : 5)">{{ n.label }}</text>
       </g>
