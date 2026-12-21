@@ -25,16 +25,16 @@ builder call. **All 31 factors** opens the complete one-slice graph.
 
 ## From the model to the algorithm
 
-- Steps 1–16 introduce the 18 physical factors, the priors and the frame conventions.
+- Steps 1–16 introduce the 18 physical factors, the prescribed values and frame conventions.
 - Steps 17–18 fix the joint inputs, poses, twists and applied load. The remaining
-  graph contains 13 affine factors over 13 variable blocks.
+  graph contains 13 linear equality constraints over 13 variable blocks.
 - Step 19 eliminates the three motor torques, the paired reaction and incoming
   wrenches from base to tip, then the twist derivatives from tip to base.
   Each variable touches one remaining square with an invertible frontal block.
-  The square becomes a conditional and leaves no additional factor on the parents.
+  Rearranging that equation gives a deterministic assignment and leaves no constraint on its inputs.
 - Step 20 shows the complete directed acyclic graph before evaluation.
-- Steps 21–22 evaluate the conditionals in reverse order and compare the
-  torques against the native solution. Steps 23–26 explore applications.
+- Steps 21–22 evaluate the assignments in reverse order and compare the
+  torques against the C++ constraint manifold solution. Steps 23–26 explore applications.
 
 In steps 19 and 21, **Play steps** animates one phase and stops at its end.
 The variable buttons and arrow keys let you inspect individual operations.
@@ -45,8 +45,8 @@ The separate motion controls change the prescribed sample.
 [The C++ example](native/export.cpp) builds and solves a GTDynamics graph
 independently at each of 241 times for each of four gravity/load combinations.
 It uses a fixed base, prescribed joint angles, rates and accelerations, and
-a known external wrench on link 2. The pose, twist and acceleration priors on
-the base, nine joint priors and the wrench prior give 13 unary factors.
+a known external wrench on link 2. The fixed base pose, twist and acceleration,
+nine joint inputs and prescribed wrench give 13 unary equality constraints.
 Six other factor families contribute three factors each.
 
 | Graph label | Factor | Builder |
@@ -58,15 +58,25 @@ Six other factor families contribute three factors each.
 | E | WrenchEquivalenceFactor | Mechanics::wrenchEquivalenceFactors |
 | τ | TorqueFactor | Mechanics::torqueFactors |
 
-The exporter uses `ConstVarGraph` to condition on 18 known blocks. It linearizes
-at zero, calls `eliminateSequential(order, EliminateQR)` to build a Gaussian
-Bayes net and only then calls `optimize()` for back-substitution. It checks
-all 13 recovered blocks against a separate Gauss–Newton solve of the full graph.
-The saved torques come from that full solve.
+The exporter uses `ConstVarGraph` to substitute 18 known blocks. Every
+remaining equation is linear in the unknowns. Four twist derivatives and
+six wrenches have six components each, and the three torques are scalars.
+The 63 independent scalar equalities fix all 63 components.
 
-[The browser walkthrough](src/elimination.js) derives each conditional’s parents
-from the remaining factor scopes and evaluates its closed-form body-coordinate
-equation. The browser also has a separate [world-coordinate recursion](src/dynamics.js).
+The saved comparison comes from `ConstraintManifold`. GTSAM’s
+`NonlinearEqualityConstraints::FromCostGraph` wraps each residual as an
+equality. There is no objective on the arm. The initial projection recovers
+the unique feasible point, leaving no tangent coordinates to optimize.
+The default retractor uses Levenberg–Marquardt internally to reduce constraint
+violations. The exporter checks the unscaled residuals of all 31 original
+equations and cross-checks all 13 solution blocks by ordered QR elimination.
+GTSAM’s Gaussian factor and Bayes net classes provide the linear algebra
+for that check. No probability distribution is assumed.
+
+[The browser walkthrough](src/elimination.js) builds each assignment from
+the remaining factor scopes, then evaluates the completed DAG in reverse
+elimination order. It reads the saved values only for comparison.
+The browser also has a separate [world-coordinate recursion](src/dynamics.js).
 Its moment is about each hinge. GTDynamics uses body-coordinate twists and
 wrenches at the centers of mass (COM), ordered angular then linear. Gravity
 acts at each COM. The fixed world force of 30 N is applied 0.22 m from the
@@ -105,9 +115,11 @@ npm run build --workspace rnea
 
 The exporter reads gravity magnitude, load magnitude and three triples of
 joint angle, rate and acceleration from standard input. The recording script
-writes the resulting motor torques to `src/torques.json` in case-major order.
-Only these results are saved. The browser computes the recursive solution
-and the mass matrix columns locally. The static site requires no native server.
+writes the exact prescribed joint samples to `src/motion.json` and the
+comparison torques to `src/torques.json` in case-major order. Both solvers
+use the same samples because numerical differentiation can amplify small
+differences between JavaScript engines. The browser computes the DAG solution
+and mass matrix columns locally. The static site requires no native server.
 
 After the full workspace build, run the browser check from `apps` with
 the same Playwright installation used by the shared site checks.

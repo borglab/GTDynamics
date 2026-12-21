@@ -27,17 +27,17 @@ const hovering = ref(null);
 const active = f => hovering.value ? hovering.value === f.id :
   (!props.phase || props.inspecting) && f.kind === props.kind && (!props.link || props.link === f.i);
 const selected = computed(() => new Set(graph.value.factors.filter(active).flatMap(f => f.keys)));
-const title = f => f.kind === 'prior' ? 'Prior on ' + graph.value.nodes[f.i].label :
+const title = f => f.kind === 'prior' ? 'Fixed value for ' + graph.value.nodes[f.i].label :
   factors[f.kind].name + ' · ' + (f.kind === 'balance' ? 'link ' : 'joint ') + f.i;
 const name = computed(() => {
   const f = graph.value.factors.find(f => hovering.value === f.id);
   if (f) return title(f);
   if (props.inspecting) return factors[props.kind].name;
   if (props.phase === 'physics') return '18 physical factors';
-  if (props.phase === 'model') return '18 equations + 13 priors';
+  if (props.phase === 'model') return '18 physical + 13 prescribed';
   if (props.phase === 'known') return '18 known · 13 unknown';
   if (props.plan) return props.values ? Object.keys(props.values).length + ' / 13 evaluated'
-    : graph.value.factors.length + ' factors · ' + graph.value.dag.length + ' conditionals';
+    : graph.value.factors.length + ' constraints · ' + graph.value.dag.length + ' assignments';
   return factors[props.kind].name;
 });
 </script>
@@ -51,7 +51,7 @@ const name = computed(() => {
           <polygon points="0,0 8,4 0,8" :class="color" />
         </marker>
       </defs>
-      <g v-for="c in graph.dag" :key="c.key" class="conditional">
+      <g v-for="c in graph.dag" :key="c.key" class="assignment">
         <path v-for="parent in c.parents" :key="parent" :d="arrow(parent, c.key)"
           :class="tone(c.key)" :marker-end="'url(#' + arrowId + tone(c.key) + ')'" />
       </g>
@@ -106,7 +106,7 @@ text { text-anchor: middle; fill: #deeaf6; font: 16px Georgia, serif; pointer-ev
 .compact.full text { font-size: 36px; }
 .compact.full .factor-node text { font-size: 17px; }
 .known circle { stroke: #8ccbff; fill: #255784; stroke-width: 3; }
-.conditional path { stroke-width: 2; }
+.assignment path { stroke-width: 2; }
 path.idle { stroke: #9eaec2; }
 polygon.idle { fill: #9eaec2; }
 path.done, .evaluated circle { stroke: var(--accent); }

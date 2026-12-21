@@ -218,9 +218,9 @@ pre { overflow: auto; font-size: 13px; line-height: 1.6; }
 .order button { padding: 7px 0; min-width: 0; flex: 1; font: 16px Georgia, serif; border-radius: 5px; }
 .order .done { color: var(--accent); background: #193939; }
 .order [aria-current] { color: #ffc47f; border-color: #ffc47f; }
-.conditional-name, .spatial, .dag-note { font: 12px/1.6 var(--mono); color: var(--muted); }
-.conditional-name { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
-.conditional-name strong { font: 19px Georgia, serif; color: #ffc47f; }
+.assignment-name, .spatial, .dag-note { font: 12px/1.6 var(--mono); color: var(--muted); }
+.assignment-name { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
+.assignment-name strong { font: 19px Georgia, serif; color: #ffc47f; }
 .torques { justify-content: space-between; font-size: 17px; margin-top: 8px; }
 .torques output { font: 15px var(--mono); }
 .torques small { color: var(--muted); font-size: 12px; }

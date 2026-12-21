@@ -7,7 +7,7 @@ function step(title, text, equation, factor, view, link = 2) {
 
 export const sections = [
   [
-    { ...step('One graph for the whole arm', 'Each circle is a variable. Each square connects quantities that must satisfy one equation. The six families of GTDynamics factors describe the physics of all three links. Nothing in these connections says which variable to compute first.', 'physics', 'balance', 'path', 0), phase: 'physics' },
+    { ...step('One graph for the whole arm', 'Each circle is a variable. Each square enforces an equation that must hold exactly. Together the six families of GTDynamics factors describe the arm’s physics. The graph leaves the choice of inputs, outputs and computation order open.', 'physics', 'balance', 'path', 0), phase: 'physics' },
     { ...step('What makes this inverse dynamics?', 'Given a desired motion and applied forces, what torques must the motors supply? The small gray squares specify data for this example. We’ll inspect the physical factors, then condition on the known quantities and derive RNEA by elimination.', 'inverse', 'torque', 'path', 0), phase: 'model' },
     step('Attach a frame to each link', 'Place the origin at the center of mass (COM). Its axes rotate with the link. The pose T maps these local coordinates into the world. Red, green and blue mark x, y and z.', 'frame', 'pose', 'frame'),
     step('Find the joint screw', 'The shoulder turns about its hinge. The COM also translates because it is offset from that hinge. The screw S stacks the unit axis and the linear velocity at the COM for a unit joint rate. Here r points from hinge to COM.', 'screw', 'pose', 'screw'),
@@ -29,16 +29,16 @@ export const sections = [
     step('Project onto the joint', 'Only the component that does work along the allowed motion reaches the motor. At the hinge this is the axial moment. In the COM frame the linear part of S also picks up the force lever arm.', 'torque', 'torque', 'screw'),
   ],
   [
-    { ...step('Choose the known variables', 'Fix the nine joint inputs and the load on link 2. Forward kinematics gives four poses and four twists, including the fixed base. These 18 known blocks are shaded blue. The joint accelerations are given, but each link’s twist derivative A is still unknown.', 'known', 'twist', 'path', 0), phase: 'known' },
-    { ...step('Condition the graph', 'Substitute the known values. Factors with no unknowns drop out. The 13 remaining factors are affine in four link accelerations, six wrenches and three torques. This Gaussian factor graph still has no arrows. The small square anchors A₀ to zero.', 'conditioned', 'acceleration', 'path', 0), phase: 'conditioned' },
+    { ...step('Choose the known variables', 'Prescribe joint angles, rates and accelerations and the load on link 2. Forward kinematics supplies four poses and four twists. Conditioning means substituting these 18 known blocks, shaded blue, into every equation. Each link’s twist derivative A remains unknown.', 'known', 'twist', 'path', 0), phase: 'known' },
+    { ...step('Condition the graph', 'Every remaining factor is a linear equality constraint. Four twist derivatives and six wrenches each have six components, plus three scalar torques. That gives 63 equations for 63 unknowns, with no cost function. The small square fixes A₀ at zero.', 'conditioned', 'acceleration', 'path', 0), phase: 'conditioned' },
   ],
   [
-    { ...step('Eliminate one variable at a time', 'Start with the torques, continue through the wrenches and leave accelerations until last. At each turn the chosen variable touches just one remaining factor. Solve that equation symbolically for the variable and keep the resulting conditional.', 'ordering', 'torque', 'path', 0), phase: 'build' },
-    { ...step('The complete DAG', 'Each arrow points from a parent to the variable that depends on it. All 13 conditionals now form a directed acyclic graph (DAG). A₀ has no parents. The torques were eliminated first, so they will be evaluated last. No numerical values have been computed for these 13 variables yet.', 'dag', 'acceleration', 'path', 0), phase: 'ready' },
+    { ...step('Eliminate one variable at a time', 'Eliminate torques first, then wrench pairs, then accelerations. Each chosen variable appears in just one remaining constraint. Rearrange that equation to isolate the variable. Store the resulting assignment and its input dependencies for later evaluation.', 'ordering', 'torque', 'path', 0), phase: 'build' },
+    { ...step('The complete DAG', 'The 13 assignments form a directed acyclic graph (DAG). Each arrow runs from an input to a variable that uses it. The graph records how to compute every value. A₀ needs no inputs, and the torques will be evaluated last.', 'dag', 'acceleration', 'path', 0), phase: 'ready' },
   ],
   [
     { ...step('Evaluate in reverse order', 'Back-substitute through the completed DAG. Start at the base and propagate accelerations to the tip. Then bring wrenches back to the base and project each child wrench onto its joint screw. This is RNEA.', 'evaluation', 'acceleration', 'path', 0), phase: 'run' },
-    { ...step('Check the motor torques', 'The DAG has supplied all three torques. Change the time, gravity or the load and compare with saved results from GTSAM’s C++ Gauss–Newton solver on the original 31-factor graph. A push on link 2 changes the upstream torques and leaves the elbow torque unchanged.', 'torque', 'torque', 'path', 0), phase: 'solved' },
+    { ...step('Check the motor torques', 'Compare the browser’s DAG with GTDynamics’ C++ constraint manifold solver. Both solve the same 63 linear equalities. The feasible set is a single point. Try the 30 N push on link 2 and watch which torques change.', 'torque', 'torque', 'path', 0), phase: 'solved' },
   ],
   [
     step('Follow the tool path', 'The gripper traces a figure eight in four seconds. Inverse kinematics picks the elbow-up branch. Centered differences of the joint angles give rates and accelerations. Scrub through one cycle to compare the motors.', 'path', 'pose', 'path', 0),
@@ -52,15 +52,15 @@ export const steps = sections.flatMap((part, chapter) => part.map(item => ({ ...
 export const factors = {
   pose: {
     name: 'PoseFactor', call: 'kin.graph(slice, robot)', keys: ['Tₚ', 'qᵢ', 'Tᵢ'],
-    text: 'Kinematics connects two COM poses through the joint angle. A base pose prior anchors the chain. Each prescribed angle gets its own scalar prior.',
+    text: 'Kinematics connects two COM poses through the joint angle. The base pose and each prescribed joint angle are fixed by exact equalities.',
   },
   twist: {
     name: 'TwistFactor', call: 'kin.twistObjectives(slice, robot)', keys: ['Vₚ', 'qᵢ', 'q̇ᵢ', 'Vᵢ'],
-    text: 'The factor compares the child twist with the transported parent twist plus joint motion. A zero base twist and joint rate priors determine the chain.',
+    text: 'The factor compares the child twist with the transported parent twist plus joint motion. A fixed base twist and the prescribed joint rates determine the chain.',
   },
   acceleration: {
     name: 'TwistAccelFactor', call: 'dyn.aFactors(slice, robot)', keys: ['Aₚ', 'qᵢ', 'q̇ᵢ', 'q̈ᵢ', 'Vᵢ', 'Aᵢ'],
-    text: 'Dynamics adds a zero base acceleration prior and one six-component residual per joint. Each residual subtracts the child derivative from the predicted derivative.',
+    text: 'Dynamics fixes the base acceleration at zero and adds one six-component residual per joint. Each residual subtracts the child derivative from the predicted derivative.',
   },
   balance: {
     name: 'WrenchFactor', call: 'dyn.wrenchBalanceFactors(slice, robot, loads)', keys: ['Tᵢ', 'Vᵢ', 'Aᵢ', 'Fᵢ', 'Rᵢ₊₁', 'Fₑ'],

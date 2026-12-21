@@ -40,7 +40,7 @@ const cross = (a, b) => new Vector3().crossVectors(a, b);
 const rotate = (v, q) => v.clone().applyQuaternion(q);
 const base = { rotation: new Quaternion(), com: new Vector3() };
 
-// Evaluate the affine COM-frame conditionals. A spatial pair stores angular
+// Evaluate the affine COM-frame assignments. A spatial pair stores angular
 // then linear components for A, and moment then force for F and R.
 function solve({ factor, parents }, values, bodies, state, gravity) {
   if (factor.kind === 'prior') return [new Vector3(), new Vector3()];
@@ -76,17 +76,17 @@ function solve({ factor, parents }, values, bodies, state, gravity) {
       return [rotate(moment, parent), rotate(force, parent)];
     }
     case 'torque': return s.dot(first[0]) + l.dot(first[1]);
-    default: throw Error('Unknown conditional ' + factor.id);
+    default: throw Error('Unknown assignment ' + factor.id);
   }
 }
 
 export function evaluate(plan, state, options, count = order.length) {
   if (plan.factors.length || plan.dag.length !== order.length) throw Error('Incomplete DAG');
   const result = kinematics(state, options), values = {};
-  for (const conditional of plan.dag.slice().reverse().slice(0, count)) {
-    const { key, parents } = conditional;
+  for (const assignment of plan.dag.slice().reverse().slice(0, count)) {
+    const { key, parents } = assignment;
     if (parents.some(k => !(k in values))) throw Error('Missing parent for ' + key);
-    values[key] = solve(conditional, values, result.bodies, state, options.gravity);
+    values[key] = solve(assignment, values, result.bodies, state, options.gravity);
   }
   // Convert only available results to the world coordinates used by the viewer.
   result.bodies.forEach((b, j) => {

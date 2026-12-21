@@ -18,9 +18,9 @@ export function useDerivation(lesson) {
   const current = computed(() => interactive.value && cursor.value
     ? plan.value.dag.find(c => c.key === sequence.value[cursor.value - 1]) : null);
   const label = key => plan.value.nodes[key].label;
-  const conditional = computed(() => {
+  const assignment = computed(() => {
     const { key, parents } = current.value;
-    return label(key) + (parents.length ? ' | ' + parents.map(label).join(', ') : ' = 0');
+    return (parents.length ? parents.map(label).join(', ') : '0') + ' → ' + label(key);
   });
   const equationId = computed(() => {
     if (!current.value) return lesson.value.equation;
@@ -44,10 +44,10 @@ export function useDerivation(lesson) {
     }
     switch (kind) {
       case 'torque': return 'Only the torque factor touches ' + name + '. Replace its square with an arrow from ' + label('F'+i) + '. This records how to obtain the torque once the wrench is available.';
-      case 'equivalence': return 'Only the action–reaction factor still touches ' + name + '. Its conditional will transform the child wrench into the parent frame and reverse its sign.';
+      case 'equivalence': return 'Only the action–reaction factor still touches ' + name + '. The assignment will transform the child wrench into the parent frame and reverse its sign.';
       case 'balance': return 'The remaining balance factor determines ' + name + ' from the link acceleration' + (i === 3 ? ' alone. There is no distal reaction at the free tip.' : ' and the next joint’s reaction. Each becomes a parent in the DAG.');
       case 'acceleration': return 'With the wrenches eliminated, the acceleration factor is the only square touching ' + name + '. Keep the dependence on ' + label('A'+(i-1)) + ' and continue toward the base.';
-      case 'prior': return 'The base prior becomes a root conditional. All 13 squares are gone. The directed graph is complete and ready for back-substitution.';
+      case 'prior': return 'The fixed-base constraint gives the first assignment to evaluate, A₀ ← 0. All 13 squares are gone. The directed graph is complete and ready for back-substitution.';
     }
   });
 
@@ -69,5 +69,5 @@ export function useDerivation(lesson) {
   watch(lesson, () => seekStep(0));
   onBeforeUnmount(() => clearInterval(timer));
   return { phase, running, interactive, cursor, auto, sequence, plan, current, label,
-    conditional, equationId, explanation, seekStep, playSteps };
+    assignment, equationId, explanation, seekStep, playSteps };
 }

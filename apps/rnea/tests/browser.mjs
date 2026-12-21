@@ -50,20 +50,26 @@ try {
   await jump('known');
   assert.equal(await graph.locator('.known').count(), 18);
   await jump('conditioned');
+  assert.match(await graph.locator('.graph-head').innerText(), /Linear constraints/);
+  assert.match(await app.locator('.lesson-body p').innerText(), /63 equations for 63 unknowns/);
   assert.equal(await graph.locator('.factor-node').count(), 13);
   await app.locator('footer .next').click();
   await app.getByRole('button', { name: '▶ Play steps' }).click();
-  await graph.locator('.conditional').first().waitFor({state: 'attached'});
+  await graph.locator('.assignment').first().waitFor({state: 'attached'});
   await app.getByRole('button', { name: 'Pause', exact: true }).click();
   await app.getByRole('button', { name: 'Reset', exact: true }).click();
   for (let n = 1; n <= 13; n++) {
     await app.locator('footer .next').click();
     assert.equal(await graph.locator('.factor-node').count(), 13 - n);
-    assert.equal(await graph.locator('.conditional').count(), n);
+    const rule = await app.locator('.assignment-name strong').innerText();
+    assert.match(rule, / → /);
+    if (n === 2) assert.equal(rule, 'F₂ → τ₂');
+    if (n === 13) assert.equal(rule, '0 → A₀');
+    assert.equal(await graph.locator('.assignment').count(), n);
     assert.deepEqual(await outputs.allTextContents(), ['—','—','—']);
   }
   await app.locator('footer .next').click();
-  assert.equal(await graph.locator('.conditional path').count(), 14);
+  assert.equal(await graph.locator('.assignment path').count(), 14);
   assert.match(await app.locator('.dag-note').innerText(), /0 evaluated/);
   await app.locator('footer .next').click();
   for (let n = 1; n <= 13; n++) {
@@ -78,6 +84,19 @@ try {
   assert.equal(before[2], after[2]);
   await app.locator('footer .next').click();
   assert.deepEqual(await app.locator('.values tbody td:first-of-type').allTextContents(), after);
+  assert.match(await app.locator('.values thead').innerText(), /Constraint manifold/);
+  const errorsNm = await app.locator('.values tbody td:last-child').allTextContents();
+  assert.equal(errorsNm.length, 3);
+  assert(errorsNm.every(v => Number(v) < 1e-9));
+  for (const gravity of [false, true]) {
+    for (const loaded of [false, true]) {
+      await app.getByLabel('Gravity').setChecked(gravity);
+      await app.getByLabel('30 N load').setChecked(loaded);
+      const maxError = parseFloat(await app.locator('.max-error').innerText());
+      assert(maxError < 1e-9, 'Max browser torque difference ' + maxError);
+      console.log({ gravity, loaded, maxError });
+    }
+  }
   await app.getByRole('button', { name: 'All 31 factors' }).click();
   assert.equal(await app.locator('.full-graph .factor-node').count(), 31);
   await app.locator('.full-graph .balance').nth(1).click();
@@ -97,7 +116,7 @@ try {
   await page.keyboard.press('Home');
   assert.equal(new URL(page.url()).hash, '#s1');
   assert.deepEqual(errors, []);
-  console.log('PASS RNEA virtual site prefix, 26 lessons, conditioning, elimination, DAG playback, native comparison, graph selection and mobile');
+  console.log('PASS RNEA virtual site prefix, 26 lessons, conditioning, elimination, DAG playback, constraint manifold comparison, graph selection and mobile');
 } finally {
   await browser.close();
   server.httpServer.closeAllConnections();

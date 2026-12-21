@@ -1,4 +1,5 @@
 // Solve each prescribed sample independently with native GTDynamics factors.
+#include <gtdynamics/cmopt/ConstraintManifold.h>
 #include <gtdynamics/dynamics/Dynamics.h>
 #include <gtdynamics/factors/ConstVarFactor.h>
 #include <gtdynamics/kinematics/Kinematics.h>
@@ -8,7 +9,7 @@
 #include <gtsam/linear/GaussianBayesNet.h>
 #include <gtsam/linear/GaussianFactorGraph.h>
 #include <gtsam/linear/JacobianFactor.h>
-#include <gtsam/nonlinear/GaussNewtonOptimizer.h>
+#include <gtsam/constrained/NonlinearEqualityConstraint.h>
 
 #include <iomanip>
 #include <iostream>
@@ -24,7 +25,7 @@ int main(int argc, char** argv) {
   const Kinematics kin;
   const Mechanics mech;
   const auto joints = robot.joints();  // J1, J2, J3 in name order
-  // One frontal per conditional. R is the reaction on the parent, F the
+  // One variable block per assignment. R is the reaction on the parent, F the
   // incoming wrench on the child. Eliminate toward the tip, then back to A0.
   gtsam::Ordering order;
   for (const auto& joint : joints) order.push_back(TorqueKey(joint->id()));
@@ -38,8 +39,9 @@ int main(int argc, char** argv) {
 
   const auto upper = robot.link("upper")->id();
   const auto load = ContactWrenchKey(upper, 0, 0);
-  const auto scalar = gtsam::noiseModel::Isotropic::Sigma(1, 1e-4);
-  const auto spatial = gtsam::noiseModel::Isotropic::Sigma(6, 1e-4);
+  // These input factors are substituted exactly before either solve.
+  const auto scalar = gtsam::noiseModel::Unit::Create(1);
+  const auto spatial = gtsam::noiseModel::Unit::Create(6);
   std::cout << std::setprecision(15);
 
   double gravity, push;
@@ -92,20 +94,37 @@ int main(int argc, char** argv) {
       fixed.erase(key);
     }
     const auto conditioned = ConstVarGraph(graph, fixed);
-    const auto gaussian = conditioned.linearize(zero);
-    const auto dag = gaussian->eliminateSequential(order, gtsam::EliminateQR);
-    if (dag->size() != order.size() || conditioned.size() != order.size()) return 3;
+    // Reference calculation. Every factor is an equality. The 63 scalar
+    // constraints fix all 63 unknowns, so initial projection is the entire
+    // manifold solve. No cost factors or free tangent coordinates remain.
+    using Equalities = gtsam::NonlinearEqualityConstraints;
+    const auto constraints = std::make_shared<Equalities>(
+        Equalities::FromCostGraph(conditioned));
+    if (constraints->dim() != 63 || zero.dim() != 63) return 2;
+    const ConstraintManifold manifold(constraints, zero);
+    const auto& result = manifold.values();
+    if (manifold.dim() != 0) return 3;
 
-    // Back-substitute only after all 13 conditionals have been constructed.
-    const auto solution = dag->optimize();
-    const auto solved = zero.retract(solution);
-    if (!(conditioned.error(solved) < 1e-10)) return 4;
+    // Check even the equations removed by substitution, in physical units.
+    auto all = fixed;
+    all.insert(result);
+    const auto residual = Equalities::FromCostGraph(graph).violationVector(all, false);
+    if (!residual.allFinite() || residual.cwiseAbs().maxCoeff() > 1e-9) {
+      std::cerr << "Maximum constraint violation " << residual.cwiseAbs().maxCoeff() << '\n';
+      return 4;
+    }
 
-    // Keep the independent full-graph solve as the browser's reference.
-    const auto result = gtsam::GaussNewtonOptimizer(graph, initial).optimize();
-    if (!(graph.error(result) < 1e-10)) return 2;
+    // Cross-check the app's elimination order using GTSAM's linear algebra.
+    // QR triangularizes the square equality system. Back-substitute only
+    // after the complete DAG has been built. No probabilities are assigned.
+    const auto linear = conditioned.linearize(zero);
+    const auto dag = linear->eliminateSequential(order, gtsam::EliminateQR);
+    if (dag->size() != order.size() || conditioned.size() != order.size()) return 5;
+    const auto solved = zero.retract(dag->optimize());
     for (const auto key : order)
-      if (!solved.at(key).equals_(result.at(key), 1e-8)) return 5;
+      if (!solved.at(key).equals_(result.at(key), 1e-8)) return 6;
+
+    // Record only the independent constraint-manifold result.
     for (const auto& joint : joints) std::cout << Torque(result, joint->id()) << ' ';
     std::cout << '\n';
   }

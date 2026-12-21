@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { typesetMath } from '../../shared/paper/mathPlugin.mjs';
 import { cases, decompose, intervals, path, rnea, sample } from '../src/dynamics.js';
 import { steps, factors } from '../src/lessons.js';
+import frames from '../src/motion.json' with { type: 'json' };
 import native from '../src/torques.json' with { type: 'json' };
 
 test('every lesson has a valid equation and a native factor', () => {
@@ -15,12 +16,14 @@ test('every lesson has a valid equation and a native factor', () => {
   }
 });
 
-test('world-frame RNEA agrees with the native COM factor graph at every sample', () => {
-  assert.equal(native.length, cases.length * (intervals + 1));
+test('world-frame RNEA agrees with the constraint manifold at every sample', () => {
+  assert.equal(frames.length, intervals + 1);
+  assert.equal(native.length, cases.length * frames.length);
   let largest = 0;
   cases.forEach((options, index) => {
     for (let frame = 0; frame <= intervals; ++frame) {
-      const state = sample(frame), result = rnea(state, options);
+      const state = frames[frame], result = rnea(state, options);
+      assert.equal(state.t, sample(frame).t);
       assert(result.tip.distanceTo(path(state.t)) < 1e-12);
       const expected = native[index * (intervals + 1) + frame];
       result.tau.forEach((value, i) => { largest = Math.max(largest, Math.abs(value - expected[i])); });
@@ -76,6 +79,11 @@ test('full graph has one variable per key and the correct local factor scopes', 
 test('conditioning and sequential elimination produce the inverse dynamics DAG', async () => {
   const { eliminate, evaluate, given, order } = await import('../src/elimination.js');
   assert.equal(given.size, 18);
+  const conditioned = eliminate(0);
+  const variableDim = Object.keys(conditioned.nodes).reduce((d, k) => d + (k.startsWith('tau') ? 1 : 6), 0);
+  const constraintDim = conditioned.factors.reduce((d, f) => d + (f.kind === 'torque' ? 1 : 6), 0);
+  assert.equal(variableDim, 63);
+  assert.equal(constraintDim, variableDim);
   const plan = eliminate();
   assert.deepEqual(plan.dag.map(c => [c.key, ...c.parents]), [
     ['tau1','F1'], ['tau2','F2'], ['tau3','F3'],
@@ -96,13 +104,13 @@ test('conditioning and sequential elimination produce the inverse dynamics DAG',
   assert.throws(() => evaluate({ ...plan, dag: [...plan.dag].reverse() }, sample(0), cases[0]), /Missing parent/);
 });
 
-test('DAG back-substitution matches native torques and world-frame accelerations and wrenches', async () => {
+test('DAG back-substitution matches constraint manifold torques and world-frame accelerations and wrenches', async () => {
   const { eliminate, evaluate } = await import('../src/elimination.js');
   const plan = eliminate();
   let largest = 0;
   cases.forEach((options, index) => {
     for (let frame = 0; frame <= intervals; frame++) {
-      const state = sample(frame);
+      const state = frames[frame];
       const result = evaluate(plan, state, options), reference = rnea(state, options);
       result.bodies.forEach((b, i) => {
         for (const key of ['alpha','comAcceleration','force','moment'])
