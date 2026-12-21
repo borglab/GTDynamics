@@ -35,15 +35,52 @@ try {
     await app.getByLabel('Jump to step').selectOption(String(i));
     assert.equal(await app.locator('.lesson h2').textContent(), steps[i].title);
     await app.locator('.lesson .equation svg').waitFor();
+    if (steps[i].phase) continue;
     await app.getByRole('button', { name: 'GTDynamics factors' }).click();
     assert(await app.locator('.lesson .factor svg').isVisible());
     assert.equal(await app.locator('.lesson .values tbody tr').count(), 3);
     await app.getByRole('button', { name: 'Theory', exact: true }).click();
     assert.equal(await time.inputValue(), '70');
   }
+  const jump = phase => app.getByLabel('Jump to step').selectOption(String(steps.findIndex(s => s.phase === phase)));
+  const graph = app.locator('.graph-side');
+  const outputs = app.locator('.torques output');
+  await jump('physics');
+  assert.equal(await graph.locator('.factor-node').count(), 18);
+  await jump('known');
+  assert.equal(await graph.locator('.known').count(), 18);
+  await jump('conditioned');
+  assert.equal(await graph.locator('.factor-node').count(), 13);
+  await app.locator('footer .next').click();
+  await app.getByRole('button', { name: '▶ Play steps' }).click();
+  await graph.locator('.conditional').first().waitFor({state: 'attached'});
+  await app.getByRole('button', { name: 'Pause', exact: true }).click();
+  await app.getByRole('button', { name: 'Reset', exact: true }).click();
+  for (let n = 1; n <= 13; n++) {
+    await app.locator('footer .next').click();
+    assert.equal(await graph.locator('.factor-node').count(), 13 - n);
+    assert.equal(await graph.locator('.conditional').count(), n);
+    assert.deepEqual(await outputs.allTextContents(), ['—','—','—']);
+  }
+  await app.locator('footer .next').click();
+  assert.equal(await graph.locator('.conditional path').count(), 14);
+  assert.match(await app.locator('.dag-note').innerText(), /0 evaluated/);
+  await app.locator('footer .next').click();
+  for (let n = 1; n <= 13; n++) {
+    await app.locator('.order button').nth(n-1).click();
+    assert.equal(await graph.locator('.evaluated').count(), n);
+    assert.equal((await outputs.allTextContents()).filter(t => t !== '—').length, Math.max(0, n-10));
+  }
+  const before = await outputs.allTextContents();
+  await app.getByLabel('30 N load').check();
+  const after = await outputs.allTextContents();
+  assert.notEqual(before[1], after[1]);
+  assert.equal(before[2], after[2]);
+  await app.locator('footer .next').click();
+  assert.deepEqual(await app.locator('.values tbody td:first-of-type').allTextContents(), after);
   await app.getByRole('button', { name: 'All 31 factors' }).click();
-  assert.equal(await app.locator('.full .factor-node').count(), 31);
-  await app.locator('.full .balance').nth(1).click();
+  assert.equal(await app.locator('.full-graph .factor-node').count(), 31);
+  await app.locator('.full-graph .balance').nth(1).click();
   assert.match(await app.locator('.lesson h2').textContent(), /WrenchFactor · Link 2/);
   assert.equal(await app.locator('.lesson .factor circle').count(), 6);
   await app.getByLabel('30 N load').check();
@@ -60,7 +97,7 @@ try {
   await page.keyboard.press('Home');
   assert.equal(new URL(page.url()).hash, '#s1');
   assert.deepEqual(errors, []);
-  console.log('PASS RNEA virtual site prefix, 26 lessons, playback, native comparison, graph selection and mobile');
+  console.log('PASS RNEA virtual site prefix, 26 lessons, conditioning, elimination, DAG playback, native comparison, graph selection and mobile');
 } finally {
   await browser.close();
   server.httpServer.closeAllConnections();

@@ -109,6 +109,7 @@ th button { padding: 5px; }
 .app-paper p, .factor-definitions dd { color: #b4c2d2; }
 details { margin-top: 22px; padding: 16px; background: #15212e; border-radius: 9px; font-size: 14px; }
 pre { overflow: auto; font-size: 13px; line-height: 1.6; }
+.check-link { padding: 0; border: 0; color: var(--accent); text-decoration: underline; background: none; }
 .samples { flex-wrap: wrap; gap: 8px; font: 12px var(--mono); }
 @media (max-height: 760px) and (min-width: 901px) {
   header { padding: 12px 0 4px; }
@@ -168,9 +169,6 @@ pre { overflow: auto; font-size: 13px; line-height: 1.6; }
   .settings select { padding: 8px; }
   .progress button { min-width: 2px; }
 }
-.pass-map { display: flex; align-items: center; gap: 6px; color: #a4bbcc; font-size: 12px; }
-.pass-map button { min-width: 28px; pointer-events: auto; padding: 5px; }
-.pass-map [aria-pressed=true] { color: #0b1821; background: var(--accent); }
 .residual.equation { font-size: 16px; margin: 0; padding: 0 0 12px; }
 .graph-picker .residual { padding: 6px; }
 .lesson-body:has(.factor) .factor { margin-block: 9px; }
@@ -180,10 +178,6 @@ pre { overflow: auto; font-size: 13px; line-height: 1.6; }
   .lesson-body:has(.factor) .factor svg { max-width: 235px; }
   .lesson-body:has(.factor) .factor code { margin-top: 3px; }
   .lesson-body:has(.factor) .residual { font-size: 15px; padding-bottom: 8px; }
-}
-@media (max-width: 380px) {
-  .pass-map { gap: 3px; }
-  .pass-map .eyebrow { letter-spacing: 0; }
 }
 .visuals { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.08fr 1fr; }
 .graph-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #101a25; border-left: 1px solid var(--border); padding: 18px 14px 14px; }
@@ -201,8 +195,6 @@ pre { overflow: auto; font-size: 13px; line-height: 1.6; }
 @media (min-width: 901px) and (max-width: 1120px) {
   .graph-side { padding-inline: 8px; }
   .scene-head, .legend { left: 10px; right: 10px; }
-  .pass-map { gap: 3px; }
-  .pass-map .eyebrow { display: none; }
   .marker { transform: scale(.76); }
 }
 @media (max-width: 900px) {
@@ -216,3 +208,28 @@ pre { overflow: auto; font-size: 13px; line-height: 1.6; }
   .graph-side { order: 1; height: 410px; border: 0; border-top: 1px solid var(--border); }
   .full-graph { padding: 12px; }
 }
+.sequence { margin: var(--pad) var(--pad) 0; }
+.sequence-head, .order, .torques { display: flex; align-items: center; gap: 5px; }
+.sequence-head { font-size: 13px; color: #b8c6d4; }
+.sequence-head span { flex: 1; }
+.sequence-head button { font-size: 12px; padding: 6px 9px; }
+.animate { color: var(--accent); }
+.order { margin-top: 12px; gap: 3px; }
+.order button { padding: 7px 0; min-width: 0; flex: 1; font: 16px Georgia, serif; border-radius: 5px; }
+.order .done { color: var(--accent); background: #193939; }
+.order [aria-current] { color: #ffc47f; border-color: #ffc47f; }
+.conditional-name, .spatial, .dag-note { font: 12px/1.6 var(--mono); color: var(--muted); }
+.conditional-name { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
+.conditional-name strong { font: 19px Georgia, serif; color: #ffc47f; }
+.torques { justify-content: space-between; font-size: 17px; margin-top: 8px; }
+.torques output { font: 15px var(--mono); }
+.torques small { color: var(--muted); font-size: 12px; }
+.spatial { display: grid; grid-template-columns: auto 1fr; }
+.spatial code { text-align: right; color: #dbe6f1; white-space: pre; }
+.lesson-body > a { font-size: 12px; margin-top: 8px; }
+@media (max-width: 1120px) {
+  nav { gap: 20px; }
+  .order button { font-size: 14px; }
+  .sequence-head, .spatial { font-size: 11px; }
+}
+.native-steps { padding: 15px; background: #101a25; border-radius: 8px; color: #b4d9ff; }

@@ -12,7 +12,7 @@ const vector = (x, y, z) => new Vector3(x, y, z);
 const cross = (a, b) => new Vector3().crossVectors(a, b);
 // RobotMechanicsLab 3R arm, re-expressed in parallel XYZ frames at zero
 // configuration. Each span runs between the actual (offset) hinge centers.
-const links = [
+export const links = [
   { axis: vector(0, 0, 1), span: vector(0, .083, .115), mass: 5,
     com: vector(.0121, .0477, .0394), inertia: vector(.012, .012, .006) },
   { axis: vector(0, -1, 0), span: vector(.30, -.026, 0), mass: 4,
@@ -47,43 +47,58 @@ export function sample(frame) {
   };
 }
 
-export function rnea({ q, v, a }, { gravity, push }) {
+// Only the prescribed quantities. No accelerations, wrenches or motor torques.
+export function kinematics({ q, v }, { push }) {
   let origin = vector(0, 0, .085), rotation = new Quaternion();
-  let omega = vector(), alpha = vector(), velocity = vector(), acceleration = vector();
+  let omega = vector(), velocity = vector();
   const bodies = links.map((link, i) => {
     const axis = link.axis.clone().applyQuaternion(rotation);
     rotation = rotation.clone().multiply(new Quaternion().setFromAxisAngle(link.axis, q[i]));
-    alpha = alpha.clone().addScaledVector(axis, a[i]).addScaledVector(cross(omega, axis), v[i]);
     omega = omega.clone().addScaledVector(axis, v[i]);
     const span = link.span.clone().applyQuaternion(rotation);
     const radius = link.com.clone().applyQuaternion(rotation);
-    const at = r => acceleration.clone().add(cross(alpha, r)).add(cross(omega, cross(omega, r)));
-    const com = origin.clone().add(radius), comAcceleration = at(radius);
+    const com = origin.clone().add(radius);
     const comVelocity = velocity.clone().add(cross(omega, radius));
+    const external = pushAxis.clone().multiplyScalar(i === 1 ? push : 0);
+    const point = origin.clone().add(vector(.22, 0, 0).applyQuaternion(rotation));
+    const body = { origin, rotation, axis, omega, com, comVelocity, span, radius, external, point };
+    origin = origin.clone().add(span);
+    velocity = velocity.clone().add(cross(omega, span));
+    return body;
+  });
+  return { bodies, tip: origin, tau: [undefined, undefined, undefined] };
+}
+
+export function rnea(state, options) {
+  const { v, a } = state, { gravity } = options;
+  const { bodies, tip } = kinematics(state, options);
+  let alpha = vector(), acceleration = vector();
+  bodies.forEach((body, i) => {
+    const link = links[i];
+    const { rotation, omega, axis, radius, span } = body;
+    alpha = alpha.clone().addScaledVector(axis, a[i]).addScaledVector(cross(omega, axis), v[i]);
+    const at = r => acceleration.clone().add(cross(alpha, r)).add(cross(omega, cross(omega, r)));
+    const comAcceleration = at(radius);
     const required = comAcceleration.clone().add(vector(0, 0, gravity)).multiplyScalar(link.mass);
     const I = w => w.clone().applyQuaternion(rotation.clone().invert())
       .multiply(link.inertia).applyQuaternion(rotation);
     const spin = I(alpha).add(cross(omega, I(omega)));
-    const body = { origin, rotation, axis, omega, alpha, com, comVelocity, comAcceleration,
-      required, spin, span, radius };
-    origin = origin.clone().add(span);
-    velocity = velocity.clone().add(cross(omega, span));
+    Object.assign(body, { alpha, comAcceleration, required, spin });
     acceleration = at(span);
-    return body;
   });
 
   let force = vector(), moment = vector();
   for (let i = 2; i >= 0; --i) {
     const b = bodies[i];
-    const external = pushAxis.clone().multiplyScalar(i === 1 ? push : 0);
-    const lever = vector(.22, 0, 0).applyQuaternion(b.rotation);
+    const { external } = b;
+    const lever = b.point.clone().sub(b.origin);
     // Shift the distal wrench to this joint, add local demand and subtract the load.
     moment = moment.clone().add(cross(b.span, force)).add(b.spin)
       .add(cross(b.radius, b.required)).sub(cross(lever, external));
     force = force.clone().add(b.required).sub(external);
-    Object.assign(b, { force, moment, external, point: b.origin.clone().add(lever) });
+    Object.assign(b, { force, moment });
   }
-  return { bodies, tip: origin, tau: bodies.map(b => b.moment.dot(b.axis)) };
+  return { bodies, tip, tau: bodies.map(b => b.moment.dot(b.axis)) };
 }
 
 export function decompose(state, options) {

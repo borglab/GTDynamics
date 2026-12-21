@@ -72,3 +72,46 @@ test('full graph has one variable per key and the correct local factor scopes', 
   assert.deepEqual(full.factors.find(f => f.id === 'balance3').keys.sort(),
     ['A3','F3','T3','V3']);
 });
+
+test('conditioning and sequential elimination produce the inverse dynamics DAG', async () => {
+  const { eliminate, evaluate, given, order } = await import('../src/elimination.js');
+  assert.equal(given.size, 18);
+  const plan = eliminate();
+  assert.deepEqual(plan.dag.map(c => [c.key, ...c.parents]), [
+    ['tau1','F1'], ['tau2','F2'], ['tau3','F3'],
+    ['R1','F1'], ['F1','A1','R2'], ['R2','F2'], ['F2','A2','R3'],
+    ['R3','F3'], ['F3','A3'], ['A3','A2'], ['A2','A1'], ['A1','A0'], ['A0'],
+  ]);
+  for (let n = 0; n <= order.length; n++) {
+    const prefix = eliminate(n);
+    assert.equal(prefix.factors.length, 13 - n);
+    assert.deepEqual(prefix.dag, plan.dag.slice(0, n));
+    assert.deepEqual(Object.keys(prefix.nodes).sort(), [...order].sort());
+    for (const f of prefix.factors) assert(f.keys.every(k => order.slice(n).includes(k)));
+    if (n < order.length) assert.throws(() => evaluate(prefix, sample(0), cases[0]), /Incomplete/);
+    const { values, tau } = evaluate(plan, sample(0), cases[0], n);
+    assert.deepEqual(Object.keys(values), [...order].reverse().slice(0, n));
+    assert.equal(tau.filter(Number.isFinite).length, Math.max(0, n - 10));
+  }
+  assert.throws(() => evaluate({ ...plan, dag: [...plan.dag].reverse() }, sample(0), cases[0]), /Missing parent/);
+});
+
+test('DAG back-substitution matches native torques and world-frame accelerations and wrenches', async () => {
+  const { eliminate, evaluate } = await import('../src/elimination.js');
+  const plan = eliminate();
+  let largest = 0;
+  cases.forEach((options, index) => {
+    for (let frame = 0; frame <= intervals; frame++) {
+      const state = sample(frame);
+      const result = evaluate(plan, state, options), reference = rnea(state, options);
+      result.bodies.forEach((b, i) => {
+        for (const key of ['alpha','comAcceleration','force','moment'])
+          assert(b[key].distanceTo(reference.bodies[i][key]) < 1e-10);
+        const expected = native[index * (intervals + 1) + frame][i];
+        largest = Math.max(largest, Math.abs(result.tau[i] - expected));
+      });
+    }
+  });
+  assert(largest < 1e-8);
+  console.log('Max DAG torque difference (N·m)', largest);
+});

@@ -138,9 +138,9 @@ export const papers = {
     next: 'rnea', nextTitle: 'RNEA',
   },
   rnea: {
-    abstract: 'Explore inverse dynamics on a three-link arm and compare the recursion with GTDynamics factors.',
-    motivation: 'A controller knows the desired motion of the gripper. How much torque must each motor supply? The recursive Newton–Euler algorithm (RNEA) answers that question in two passes. A graph expresses the same physics through local equations and can accommodate other combinations of known and unknown quantities.',
-    approach: 'Each sample describes one fixed-base robot configuration. Scalar priors prescribe q, q̇ and q̈. Forward kinematics initializes link poses and twists. Accelerations, joint wrenches and torques start at zero. GTSAM solves the joint and link equations together with Gauss–Newton. The browser independently computes forces and moments in world axes and compares the torques against saved C++ results.',
+    abstract: 'Derive RNEA by conditioning a GTDynamics factor graph, eliminating variables and evaluating the resulting DAG.',
+    motivation: 'The arm’s equations relate motion, forces and torques. Which quantities do we know, and which do we want? For inverse dynamics we prescribe joint motion and external loads. The choice of elimination order then determines how we compute the motor torques.',
+    approach: 'Forward kinematics supplies the link poses and twists. ConstVarGraph substitutes these, the joint inputs and the applied wrench. The remaining 13 factors are affine. GTSAM eliminates torques first, then wrench pairs from base to tip and finally accelerations from tip to base. Each variable appears in just one remaining factor when it is eliminated. That factor becomes a conditional with no additional factor left behind. Once the directed acyclic graph is complete, back-substitution follows the arrows from the base acceleration to the motor torques.',
     factors: [
       { name: 'PoseFactor', description: 'Kinematics::graph relates the parent and child center-of-mass (COM) poses through the joint angle. A pose prior anchors the base.' },
       { name: 'TwistFactor', description: 'Kinematics::twistObjectives relates the two body twists, joint angle and joint rate. A twist prior holds the base at rest.' },
@@ -149,7 +149,7 @@ export const papers = {
       { name: 'WrenchEquivalenceFactor', description: 'Mechanics::wrenchEquivalenceFactors relates the two wrenches at each joint through the joint angle. Equal and opposite physical actions have different coordinates at the two COM origins.' },
       { name: 'TorqueFactor', description: 'Mechanics::torqueFactors projects the wrench on the child onto the joint screw. GTDynamics stores moment before force, paired with angular before linear velocity.' },
     ],
-    discussion: 'The two calculations use the same prescribed motion, masses and inertias. Agreement checks the coordinate transforms and equations for this model. The example assumes rigid links, ideal motors, a known external force and no friction. The visual housings and gripper are illustrative. With unknown contact loads or noisy measurements, additional factors can express information that the recursion alone does not provide.',
+    discussion: 'The browser builds the conditional dependencies from the factor scopes and evaluates the body-frame equations. The native exporter uses sequential QR elimination and checks every solved block against an independent Gauss–Newton solve of the full graph. The example assumes rigid links, ideal motors, a known external force and no friction. With unknown contact loads or noisy measurements, the same physical factors can be combined with different measurements and a different elimination order.',
     next: 'motion-planning', nextTitle: 'Motion Planning',
   },
   'motion-planning': {

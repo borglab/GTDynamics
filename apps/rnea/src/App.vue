@@ -2,8 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppAbstract from '../../shared/paper/AppAbstract.vue';
 import AppPaper from '../../shared/paper/AppPaper.vue';
-import { cases, decompose, intervals, period, rnea, sample } from './dynamics.js';
+import { cases, decompose, intervals, period, kinematics, rnea, sample } from './dynamics.js';
 import { chapters, sections, steps, factors } from './lessons.js';
+import { evaluate, eliminate, order } from './elimination.js';
+import { useDerivation } from './useDerivation.js';
 import { createScene } from './scene.js';
 import Factor from './Factor.vue';
 import ChainGraph from './ChainGraph.vue';
@@ -20,6 +22,8 @@ const fromHash = () => Math.max(0, Math.min(steps.length - 1, Number(location.ha
 const index = ref(fromHash()), frame = ref(0), speed = ref(1), playing = ref(false);
 const gravity = ref(true), loaded = ref(false), showFactors = ref(false), column = ref(0);
 const lesson = computed(() => steps[index.value]);
+const { phase, running, interactive, cursor, auto, sequence, plan, current, label,
+  conditional, equationId, explanation, seekStep, playSteps } = useDerivation(lesson);
 const selected = ref(null), fullGraph = ref(null);
 const graphView = ref('dynamics');
 const kind = computed(() => selected.value?.kind ?? lesson.value.factor);
@@ -27,7 +31,8 @@ const link = computed(() => selected.value?.i ??
   (lesson.value.view === 'mass' ? column.value + 1 : lesson.value.link));
 function resetGraph() {
   selected.value = null;
-  graphView.value = ['pose','twist','acceleration'].includes(lesson.value.factor) ? 'motion' : 'dynamics';
+  if (lesson.value.phase) showFactors.value = false;
+  graphView.value = ['pose','twist','acceleration'].includes(lesson.value.factor) ? 'motion' : 'full';
 }
 watch(index, resetGraph, { immediate: true });
 function chooseView(view) {
@@ -36,8 +41,10 @@ function chooseView(view) {
   showFactors.value = true;
 }
 function inspectNode(factor) {
+  if (factor.kind === 'prior') return;
+  if (interactive.value) seekStep(cursor.value);
   selected.value = factor;
-  if (['torque', 'balance', 'equivalence'].includes(factor.kind)) graphView.value = 'dynamics';
+  if (['torque', 'balance', 'equivalence'].includes(factor.kind)) graphView.value = 'full';
   if (['pose', 'twist'].includes(factor.kind)) graphView.value = 'motion';
   showFactors.value = true;
   lessonBody.value.scrollTop = 0;
@@ -48,7 +55,29 @@ const firstStep = c => steps.findIndex(s => s.chapter === c);
 const caseIndex = computed(() => (gravity.value ? 0 : 2) + Number(loaded.value));
 const options = computed(() => cases[caseIndex.value]);
 const state = computed(() => sample(frame.value));
-const result = computed(() => rnea(state.value, options.value));
+const result = computed(() => {
+  if (running.value || phase.value === 'solved')
+    return evaluate(plan.value, state.value, options.value, running.value ? cursor.value : order.length);
+  if (lesson.value.chapter < 6) return kinematics(state.value, options.value);
+  return rnea(state.value, options.value);
+});
+const evaluated = computed(() => result.value.values);
+const graphTitle = computed(() => {
+  if (!plan.value) return 'Factor graph';
+  if (!plan.value.factors.length) return 'Directed acyclic graph';
+  return plan.value.dag.length ? 'Elimination' : 'Gaussian graph';
+});
+const nextLabel = computed(() => {
+  if (index.value === steps.length - 1) return 'Restart ↺';
+  if (interactive.value && cursor.value < order.length)
+    return progressLabel.value + ' ' + label(sequence.value[cursor.value]) + ' →';
+  return phase.value === 'ready' ? 'Evaluate DAG →' : 'Next step  →';
+});
+const progressLabel = computed(() => running.value ? 'Evaluate' : 'Eliminate');
+const spatial = computed(() => {
+  const value = evaluated.value?.[current.value?.key];
+  return Array.isArray(value) ? value.map(v => v.toArray().map(format).join('  ')) : null;
+});
 const parts = computed(() => decompose(state.value, options.value));
 const scene = ref(null), ready = ref(false), unavailable = ref(false);
 const stage = ref(null), implementation = ref(null), lessonBody = ref(null);
@@ -58,7 +87,10 @@ function openGraph() {
 }
 watch([index, showFactors], () => { lessonBody.value.scrollTop = 0; });
 const frames = Array.from({length: intervals + 1}, (_, i) => sample(i));
-const series = computed(() => frames.map(s => rnea(s, options.value).tau));
+const series = computed(() => {
+  const complete = eliminate();
+  return frames.map(s => evaluate(complete, s, options.value).tau);
+});
 const reference = computed(() => native[caseIndex.value * frames.length + frame.value]);
 const maxError = computed(() => Math.max(...series.value.flatMap((row, i) =>
   row.map((value, j) => Math.abs(value - native[caseIndex.value * frames.length + i][j])))));
@@ -72,9 +104,10 @@ const legend = computed(() => {
   switch (drawing.value.view) {
     case 'frame': case 'frames': return ['Local x, y, z'];
     case 'screw': return ['Linear screw', 'Rotation axis'];
-    case 'velocity': case 'carry': case 'relative': case 'forward': return ['Velocity', 'Angular velocity'];
+    case 'velocity': case 'carry': case 'relative': return ['Velocity', 'Angular velocity'];
+    case 'joint-acceleration': return ['Joint linear term', 'Joint angular term'];
     case 'acceleration': return ['Acceleration', 'Angular acceleration'];
-    case 'inertia': case 'reaction': case 'force': case 'backward': return ['Force', 'Moment'];
+    case 'reaction': case 'force': return ['Force', 'Moment'];
     case 'gravity': return [gravity.value ? 'Gravity' : 'Gravity off'];
     case 'mass': return ['Unit acceleration'];
     case 'torque': return ['Motor torque'];
@@ -82,16 +115,24 @@ const legend = computed(() => {
   }
 });
 function go(next) {
-  if (index.value === next) resetGraph();
+  if (index.value === next) { resetGraph(); seekStep(0); }
   index.value = Math.min(steps.length - 1, Math.max(0, next));
   history.replaceState(null, '', '#s' + (index.value + 1));
+}
+function advance(delta) {
+  const n = cursor.value + delta;
+  if (interactive.value && n >= 0 && n <= order.length) {
+    showFactors.value = false;
+    selected.value = null;
+    seekStep(n);
+  } else go(index.value + delta);
 }
 function hashChanged() { index.value = fromHash(); }
 function key(event) {
   if (event.altKey || event.metaKey || event.ctrlKey || event.target.closest('input, select, textarea')) return;
   switch (event.key) {
-    case 'ArrowRight': case 'PageDown': go(index.value + 1); break;
-    case 'ArrowLeft': case 'PageUp': go(index.value - 1); break;
+    case 'ArrowRight': case 'PageDown': advance(1); break;
+    case 'ArrowLeft': case 'PageUp': advance(-1); break;
     case 'Home': go(0); break;
     case 'End': go(steps.length - 1); break;
     case 'm': case 'M': playing.value = !playing.value; break;
@@ -102,7 +143,7 @@ function key(event) {
 }
 function seek(i) { playing.value = false; frame.value = i; }
 function inspectFactor(kind) {
-  go(steps.findIndex(s => s.factor === kind));
+  go(steps.findIndex(s => !s.phase && s.factor === kind));
   showFactors.value = true;
   window.scrollTo(0, 0);
 }
@@ -120,7 +161,17 @@ watch(playing, on => {
   animation = requestAnimationFrame(tick);
 });
 const drawing = computed(() => {
-  if (!selected.value || !showFactors.value) return { ...lesson.value, link: link.value };
+  if (current.value && !selected.value) {
+    const { kind, i } = current.value.factor;
+    const views = { prior: 'gravity', acceleration: 'acceleration', balance: 'force', equivalence: 'reaction', torque: 'torque' };
+    return { view: running.value ? views[kind] : 'path', link: kind === 'prior' ? 0 : i, reactionJoint: i - 1 };
+  }
+  if (selected.value && lesson.value.chapter < 6) {
+    const views = { pose: 'frame', twist: 'velocity', acceleration: 'joint-acceleration',
+      balance: 'gravity', equivalence: 'frames', torque: 'screw' };
+    return { view: views[kind.value], link: link.value };
+  }
+  if (phase.value || !selected.value || !showFactors.value) return { ...lesson.value, link: link.value };
   const views = { pose: 'frame', twist: 'velocity', acceleration: 'acceleration',
     balance: 'force', equivalence: 'reaction', torque: 'torque' };
   return { ...lesson.value, link: link.value, reactionJoint: link.value - 1, view: views[kind.value] };
@@ -177,15 +228,7 @@ onBeforeUnmount(() => {
           <div ref="stage" class="stage">
             <div ref="scene" class="scene" :data-ready="ready"></div>
             <div class="scene-head">
-              <span v-if="lesson.chapter !== 3 || selected" class="eyebrow">3R manipulator</span>
-              <div v-else class="pass-map">
-                <span class="eyebrow">{{ lesson.view === 'backward' ? 'Backward' : 'Forward' }}</span>
-                <template v-for="i in [0,1,2,3]" :key="i">
-                  <span v-if="i">{{ lesson.view === 'backward' ? '←' : '→' }}</span>
-                  <button :aria-pressed="i === lesson.link" :aria-label="'Inspect ' + (i ? 'link ' + i : 'base')"
-                    @click="go(firstStep(3) + (lesson.view === 'backward' && i ? 7 - i : i))">{{ i || 'Base' }}</button>
-                </template>
-              </div>
+              <span class="eyebrow">{{ current ? progressLabel + ' ' + label(current.key) : '3R manipulator' }}</span>
               <button title="Reset camera" aria-label="Reset camera" @click="viewer?.reset()">
                 <svg viewBox="0 0 24 24"><path d="M3 9V3m0 6h6M4 8a9 9 0 1 1 0 8"/></svg>
               </button>
@@ -202,15 +245,24 @@ onBeforeUnmount(() => {
           </div>
           <aside class="graph-side">
             <div class="graph-head">
-              <strong>Factor graph</strong>
+              <strong>{{ graphTitle }}</strong>
               <button @click="fullGraph.scrollIntoView({block:'start'})">All 31 factors ↗</button>
             </div>
-            <div class="graph-switch">
-              <button v-for="view in ['motion','dynamics']" :key="view" :aria-pressed="graphView === view"
-                @click="chooseView(view)">{{ view === 'motion' ? 'Motion' : 'Dynamics' }}</button>
-            </div>
-            <ChainGraph :view="graphView" :kind="kind" :link="link" @inspect="inspectNode" />
-            <small>{{ graphView === 'motion' ? 'Joint inputs and link motion' : 'Given poses, twists and joint inputs' }}</small>
+            <template v-if="phase">
+              <ChainGraph compact :view="plan ? 'dynamics' : 'full'" :plan="plan" :phase="phase"
+                :current="current?.key" :values="evaluated" :kind="kind" :link="link" :inspecting="showFactors" @inspect="inspectNode" />
+              <small v-if="!plan">Circles are variables · Squares are factors</small>
+              <small v-else-if="evaluated">Teal = evaluated · Amber = current</small>
+              <small v-else>Square = factor · Arrow = dependency</small>
+            </template>
+            <template v-else>
+              <div class="graph-switch">
+                <button v-for="view in ['motion','full']" :key="view" :aria-pressed="graphView === view"
+                  @click="chooseView(view)">{{ view === 'motion' ? 'Motion' : 'Full graph' }}</button>
+              </div>
+              <ChainGraph compact :view="graphView" :kind="kind" :link="link" @inspect="inspectNode" />
+              <small>{{ graphView === 'motion' ? 'Joint inputs and link motion' : 'Motion and wrench factors with priors' }}</small>
+            </template>
           </aside>
           </div>
           <div class="playback">
@@ -226,7 +278,19 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <section class="lesson">
-          <div class="toggle">
+          <div v-if="interactive && !selected" class="sequence">
+            <div class="sequence-head">
+              <span>{{ running ? 'Back-substitution' : 'Elimination order' }} · {{ cursor }}/13</span>
+              <button @click="seekStep(0)" :disabled="!cursor && !auto">Reset</button>
+              <button class="animate" @click="playSteps">{{ auto ? 'Pause' : cursor === 13 ? 'Replay' : '▶ Play steps' }}</button>
+            </div>
+            <div class="order">
+              <button v-for="(key, j) in sequence" :key="key" :aria-label="progressLabel + ' ' + label(key)"
+                :class="{done: cursor > j}" :aria-current="cursor === j+1 ? 'step' : undefined"
+                @click="seekStep(j+1)">{{ label(key) }}</button>
+            </div>
+          </div>
+          <div v-else-if="!phase || phase === 'physics' || phase === 'model' || selected" class="toggle">
             <button :aria-pressed="!showFactors" @click="showFactors = false; resetGraph()">Theory</button>
             <button :aria-pressed="showFactors" @click="showFactors = true">GTDynamics factors</button>
           </div>
@@ -244,8 +308,12 @@ onBeforeUnmount(() => {
             </div>
             <h2 aria-live="polite">{{ selected && showFactors ? factors[kind].name + ' · ' + (kind === 'balance' ? 'Link ' : 'J') + link : lesson.title }}</h2>
             <template v-if="!showFactors">
-              <p>{{ lesson.text }}</p>
-              <div class="equation" v-html="equation(lesson.equation)"></div>
+              <div v-if="current" class="conditional-name" aria-live="polite">
+                {{ current.factor.kind === 'prior' ? 'Base prior' : factors[current.factor.kind].name }}
+                <strong>{{ conditional }}</strong>
+              </div>
+              <p>{{ explanation }}</p>
+              <div class="equation" v-html="equation(equationId)"></div>
             </template>
             <template v-else>
               <p>{{ factors[kind].text }}</p>
@@ -253,12 +321,26 @@ onBeforeUnmount(() => {
               <div class="residual equation" v-html="equation('r-' + kind)"></div>
             </template>
             <div class="values">
-              <template v-if="showFactors">
+              <template v-if="phase === 'solved' || (showFactors && lesson.chapter === 6)">
                 <table>
-                  <thead><tr><th>N·m</th><th>RNEA</th><th>Saved graph solve</th><th>|Δ|</th></tr></thead>
+                  <thead><tr><th>N·m</th><th>{{ phase === 'solved' ? 'DAG' : 'RNEA' }}</th><th>C++ Gauss–Newton</th><th>|Δ|</th></tr></thead>
                   <tbody><tr v-for="(value, i) in result.tau" :key="i"><th :style="{color: colors[i]}">J{{ i+1 }}</th>
                     <td>{{ format(value) }}</td><td>{{ format(reference[i]) }}</td><td>{{ Math.abs(value - reference[i]).toExponential(1) }}</td></tr></tbody>
                 </table>
+                <a href="#implementation" @click.prevent="openGraph">See the C++ graph ↓</a>
+              </template>
+              <template v-else-if="plan">
+                <div v-if="spatial" class="spatial">
+                  <span>{{ current.key.startsWith('A') ? 'Angular · rad/s²' : 'Moment · N·m' }}</span><code>{{ spatial[0] }}</code>
+                  <span>{{ current.key.startsWith('A') ? 'Linear · m/s²' : 'Force · N' }}</span><code>{{ spatial[1] }}</code>
+                </div>
+                <div v-else-if="phase === 'ready'" class="dag-note">13 conditionals · 0 evaluated</div>
+                <div v-else-if="phase === 'conditioned'" class="dag-note">4 accelerations · 6 wrenches · 3 torques</div>
+                <div v-else-if="!running" class="dag-note">Each arrow points from an input to its dependent variable.</div>
+                <div class="torques">
+                  <span v-for="(value,i) in result.tau" :key="i" :style="{color: colors[i]}">τ{{ '₁₂₃'[i] }} <output>{{ value === undefined ? '—' : format(value) }}</output></span>
+                  <small>N·m</small>
+                </div>
                 <a href="#implementation" @click.prevent="openGraph">See the C++ graph ↓</a>
               </template>
               <table v-else-if="lesson.view === 'terms'">
@@ -276,7 +358,7 @@ onBeforeUnmount(() => {
                   <td v-for="(col, j) in parts.columns" :key="j" :class="{selected: column === j}">{{ col[i].toFixed(3) }}</td>
                 </tr></tbody>
               </table>
-              <table v-else-if="lesson.view === 'forward' || lesson.chapter === 1">
+              <table v-else-if="lesson.chapter < 6">
                 <thead><tr><th>Joint</th><th>q (rad)</th><th>q̇ (rad/s)</th><th>q̈ (rad/s²)</th></tr></thead>
                 <tbody><tr v-for="(color, i) in colors" :key="i" :class="{selected: i+1 === lesson.link}"><th :style="{color}">J{{i+1}}</th>
                   <td v-for="key in ['q','v','a']" :key="key">{{ format(state[key][i]) }}</td></tr></tbody>
@@ -295,10 +377,11 @@ onBeforeUnmount(() => {
                 </div>
               </template>
             </div>
+            <a v-if="showFactors && !plan && lesson.chapter < 6" href="#implementation" @click.prevent="openGraph">See the C++ graph ↓</a>
           </div>
           <footer>
-            <button :disabled="index === 0" @click="go(index - 1)">← &nbsp; Previous</button>
-            <button class="next" @click="go(index === steps.length-1 ? 0 : index + 1)">{{ index === steps.length-1 ? 'Restart ↺' : 'Next step  →' }}</button>
+            <button :disabled="index === 0" @click="advance(-1)">← &nbsp; Previous</button>
+            <button class="next" @click="index === steps.length-1 ? go(0) : advance(1)">{{ nextLabel }}</button>
           </footer>
         </section>
       </div>
@@ -312,7 +395,7 @@ onBeforeUnmount(() => {
             <ChainGraph view="full" :kind="kind" :link="link" @inspect="inspectNode" />
           </div>
           <p>P · pose &nbsp; V · twist &nbsp; A · twist derivative &nbsp; W · wrench balance &nbsp; E · wrench equivalence &nbsp; τ · torque</p>
-          <p>Fᵢ acts on the child and Rᵢ acts on the parent of joint i. Fₑ is the known load on link 2. The compact Dynamics view above conditions on the joint inputs, poses and twists, so it omits their edges.</p>
+          <p>Fᵢ acts on the child and Rᵢ acts on the parent of joint i. Fₑ is the known load on link 2. In the conditioning chapter, we substitute the joint inputs, poses, twists and applied load. The remaining squares turn into conditionals during elimination.</p>
         </section>
         <div class="graph-picker">
           <button v-for="(factor, kind) in factors" :key="kind" @click="inspectFactor(kind)">
@@ -320,12 +403,21 @@ onBeforeUnmount(() => {
             <div class="residual equation" v-html="equation('r-' + kind)"></div>
           </button>
         </div>
-        <p>Choose a factor to open its lesson. Each equation gives a residual that vanishes at the solution. Circles are variables and the rectangle is the factor. Subscripts p and i denote parent and child. Fᵣ is a reaction and Fₑ is the applied wrench.</p>
+        <p>Choose a factor to open its lesson. Each equation gives a residual that vanishes at the solution. Circles are variables and the rectangle is the factor. Subscripts p and i denote parent and child. Rᵢ is the reaction on the parent and Fₑ is the applied wrench.</p>
       </template>
       <template #mathematics>
-        <details id="implementation" ref="implementation"><summary>Native C++ graph and solve</summary><pre>{{ source }}</pre></details>
+        <h3>From a factor to a conditional</h3>
+        <p>Consider the torque factor for joint 2. Before elimination it constrains two variables symmetrically. Eliminating τ₂ turns that constraint into a rule for computing τ₂ given F₂. The arrow runs from F₂ to τ₂. We can record the rule before we know either value.</p>
+        <div class="equation" v-html="equation('example')"></div>
+        <p>In the C++ example, <code>ConstVarGraph</code> substitutes the known blocks. The residuals are affine, so a single linearization at zero is exact. Sequential QR elimination builds a Gaussian Bayes net. Its <code>optimize()</code> method evaluates all conditionals in reverse order.</p>
+        <pre class="native-steps">const auto conditioned = ConstVarGraph(graph, fixed);
+const auto gaussian = conditioned.linearize(zero);
+const auto dag = gaussian-&gt;eliminateSequential(order, gtsam::EliminateQR);
+const auto solution = dag-&gt;optimize();</pre>
+        <details id="implementation" ref="implementation"><summary>C++ source for GTDynamics and GTSAM</summary><pre>{{ source }}</pre></details>
       </template>
-      <p>For the selected conditions, the largest absolute torque difference over {{ frames.length }} samples and three motors is <strong>{{ maxError.toExponential(2) }} N·m</strong>. The traces use a separate vertical scale for each joint. Arrows show direction, with lengths chosen for readability. Playback speed changes the viewing rate only.</p>
+      <p v-if="phase === 'solved' || lesson.chapter === 6">For the selected conditions, the largest absolute torque difference between the browser DAG and the C++ Gauss–Newton solution over {{ frames.length }} samples and three motors is <strong>{{ maxError.toExponential(2) }} N·m</strong>. The traces use a separate vertical scale for each joint. Arrows show direction, with lengths chosen for readability. Playback speed changes the viewing rate only.</p>
+      <p v-else>After back-substitution, <button class="check-link" @click="go(firstStep(5)+1); stage.scrollIntoView({block:'center'})">compare the torques</button> with the saved C++ Gauss–Newton solution at every time sample.</p>
       <div class="samples">
         <button v-for="i in [0,1,60,120,180,240]" :key="i" :aria-label="'Show slice ' + i + ' in demo'" @click="seek(i); stage.scrollIntoView({block:'center'})">{{ frames[i].t.toFixed(3) }} s</button>
       </div>

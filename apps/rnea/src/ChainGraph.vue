@@ -1,34 +1,69 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, useId } from 'vue';
+import { given } from './elimination.js';
 import { factors } from './lessons.js';
 import { factorGraph, edge } from './graph.js';
 
-const props = defineProps({ view: String, kind: String, link: Number });
+const props = defineProps({ view: String, kind: String, link: Number, plan: Object, current: String, phase: String, values: Object, compact: Boolean, inspecting: Boolean });
 const emit = defineEmits(['inspect']);
-const graph = computed(() => factorGraph(props.view));
+const graph = computed(() => {
+  if (props.plan) return props.plan;
+  const model = factorGraph(props.view, props.compact);
+  if (props.phase === 'physics') model.factors = model.factors.filter(f => f.kind !== 'prior');
+  return model;
+});
+const tall = computed(() => props.compact && props.view === 'full');
+const arrowId = useId();
+function tone(key) {
+  return props.current === key ? 'active' : props.values?.[key] !== undefined ? 'done' : 'idle';
+}
+const parents = computed(() => graph.value.dag?.find(c => c.key === props.current)?.parents ?? []);
+function arrow(parent, child) {
+  const a = graph.value.nodes[parent], b = graph.value.nodes[child];
+  const angle = Math.atan2(b.y - a.y, b.x - a.x);
+  return 'M' + a.x + ' ' + a.y + ' L' + (b.x - 18*Math.cos(angle)) + ' ' + (b.y - 18*Math.sin(angle));
+}
 const hovering = ref(null);
 const active = f => hovering.value ? hovering.value === f.id :
-  f.kind === props.kind && (!props.link || props.link === f.i);
+  (!props.phase || props.inspecting) && f.kind === props.kind && (!props.link || props.link === f.i);
 const selected = computed(() => new Set(graph.value.factors.filter(active).flatMap(f => f.keys)));
 const title = f => f.kind === 'prior' ? 'Prior on ' + graph.value.nodes[f.i].label :
   factors[f.kind].name + ' · ' + (f.kind === 'balance' ? 'link ' : 'joint ') + f.i;
 const name = computed(() => {
   const f = graph.value.factors.find(f => hovering.value === f.id);
-  return f ? title(f) : factors[props.kind].name;
+  if (f) return title(f);
+  if (props.inspecting) return factors[props.kind].name;
+  if (props.phase === 'physics') return '18 physical factors';
+  if (props.phase === 'model') return '18 equations + 13 priors';
+  if (props.phase === 'known') return '18 known · 13 unknown';
+  if (props.plan) return props.values ? Object.keys(props.values).length + ' / 13 evaluated'
+    : graph.value.factors.length + ' factors · ' + graph.value.dag.length + ' conditionals';
+  return factors[props.kind].name;
 });
 </script>
 
 <template>
-  <div class="chain" :class="view">
+  <div class="chain" :class="[view, {compact}]">
     <svg :viewBox="'0 0 ' + graph.width + ' ' + graph.height" :aria-label="view + ' factor graph'">
+      <defs>
+        <marker v-for="color in ['idle','done','active']" :key="color" :id="arrowId + color"
+          markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+          <polygon points="0,0 8,4 0,8" :class="color" />
+        </marker>
+      </defs>
+      <g v-for="c in graph.dag" :key="c.key" class="conditional">
+        <path v-for="parent in c.parents" :key="parent" :d="arrow(parent, c.key)"
+          :class="tone(c.key)" :marker-end="'url(#' + arrowId + tone(c.key) + ')'" />
+      </g>
       <g v-for="f in graph.factors" :key="'edges-' + f.id" :class="{lit: active(f)}">
-        <path v-for="key in f.keys" :key="key" :d="edge(f, graph.nodes[key])" />
+        <path v-for="key in f.keys" :key="key" :d="edge(f, graph.nodes[key], tall)" />
       </g>
-      <g v-for="n in graph.nodes" :key="n.key" :class="{lit: selected.has(n.key)}">
-        <circle :cx="n.x" :cy="n.y" :r="view === 'full' ? 19 : 16" />
-        <text :x="n.x" :y="n.y + 5">{{ n.label }}</text>
+      <g v-for="n in graph.nodes" :key="n.key" :class="{lit: selected.has(n.key), known: phase === 'known' && given.has(n.key),
+          evaluated: values?.[n.key] !== undefined, current: current === n.key, parent: parents.includes(n.key)}">
+        <circle :cx="n.x" :cy="n.y" :r="tall ? 31 : view === 'full' ? 19 : 16" />
+        <text :x="n.x" :y="n.y + (tall ? 11 : 5)">{{ n.label }}</text>
       </g>
-      <g v-for="f in graph.factors" :key="f.id" :transform="'translate('+f.x+' '+f.y+')'"
+      <g v-for="f in graph.factors" :key="f.id" :transform="'translate('+f.x+' '+f.y+') scale('+(tall ? 1.9 : 1)+')'"
         :class="['factor-node', f.kind, {lit: active(f)}]"
         :role="f.kind === 'prior' ? 'img' : 'button'" :aria-label="title(f)"
         :tabindex="f.kind === 'prior' ? undefined : 0"
@@ -51,8 +86,8 @@ const name = computed(() => {
 <style scoped>
 .chain { display: flex; flex-direction: column; align-items: center; flex: 1; min-height: 0; }
 .chain svg { width: 100%; min-height: 0; flex: 1; }
-.chain.full { min-width: 760px; }
-.full svg { max-width: 898px; flex: none; }
+.chain.full:not(.compact) { min-width: 760px; }
+.full:not(.compact) svg { max-width: 898px; flex: none; }
 path { stroke: #526576; fill: none; stroke-width: 1.7; }
 circle { fill: #142332; stroke: #91aabd; stroke-width: 1.5; }
 text { text-anchor: middle; fill: #deeaf6; font: 16px Georgia, serif; pointer-events: none; }
@@ -66,4 +101,19 @@ text { text-anchor: middle; fill: #deeaf6; font: 16px Georgia, serif; pointer-ev
 .lit rect { fill: var(--accent); stroke: #aefbeb; stroke-width: 1.5; }
 .factor-node:focus-visible rect { stroke: white; stroke-width: 3; }
 .factor-name { font: 12px var(--mono); color: var(--accent); text-align: center; padding: 8px 0; min-height: 32px; }
+.compact.full path, .compact.full circle { stroke-width: 3; }
+.compact.full .lit path, .compact.full .lit circle { stroke-width: 5; }
+.compact.full text { font-size: 36px; }
+.compact.full .factor-node text { font-size: 17px; }
+.known circle { stroke: #8ccbff; fill: #255784; stroke-width: 3; }
+.conditional path { stroke-width: 2; }
+path.idle { stroke: #9eaec2; }
+polygon.idle { fill: #9eaec2; }
+path.done, .evaluated circle { stroke: var(--accent); }
+polygon.done { fill: var(--accent); }
+.evaluated circle { fill: #17423f; }
+.parent circle { stroke: #ffc47f; stroke-width: 2.5; }
+path.active, .current circle { stroke: #ffc47f; stroke-width: 3; }
+polygon.active, .current circle { fill: #ffc47f; }
+.current text { fill: #0d1a25; font-weight: bold; }
 </style>

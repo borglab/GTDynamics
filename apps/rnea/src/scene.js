@@ -223,7 +223,7 @@ export function createScene(container, labels, colors) {
       });
       frames[i].position.copy(b.radius).applyQuaternion(b.rotation.clone().invert());
       frames[i].visible = view === 'frames' || (view === 'frame' && i === target);
-      arcs[i].visible = (['path', 'terms', 'torque', 'backward'].includes(view) &&
+      arcs[i].visible = (['path', 'terms', 'torque'].includes(view) &&
         (target < 0 || i === target) && Math.abs(tau[i]) > 1e-10) || (view === 'mass' && i === target);
       arcs[i].scale.y = view === 'mass' || tau[i] >= 0 ? 1 : -1;
       arcs[i].rotation.z = i === 0 ? -.7 : -.4;
@@ -237,16 +237,17 @@ export function createScene(container, labels, colors) {
       case 'screw': w = b.axis; v = w.clone().cross(b.radius); break;
       case 'carry': v = b.comVelocity.clone().sub(tangent); w = b.omega.clone().sub(relative); break;
       case 'relative': v = tangent; w = relative; break;
-      case 'forward':
       case 'velocity': v = b.comVelocity; w = b.omega; break;
       case 'acceleration': v = b.comAcceleration; w = b.alpha; break;
-      case 'inertia': v = b.comAcceleration; w = b.spin; break;
+      case 'joint-acceleration':
+        w = b.axis.clone().multiplyScalar(state.a[target]);
+        v = w.clone().cross(b.radius);
+        break;
       case 'reaction': {
         const child = bodies[lesson.reactionJoint ?? 2];
         at = child.origin; v = child.force.clone().negate(); w = child.moment.clone().negate(); break;
       }
-      case 'force':
-      case 'backward': at = b.origin; v = b.force; w = b.moment; break;
+      case 'force': at = b.origin; v = b.force; w = b.moment; break;
     }
     setArrow(linear, at, v);
     setArrow(angular, at, w);

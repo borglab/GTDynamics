@@ -20,11 +20,25 @@ through the explanation. M starts or pauses the prescribed motion. Keys 1–3
 change playback speed without changing the dynamics. Drag the arm view to
 orbit and scroll to zoom.
 
-Select a square in the Motion or Dynamics graph to see its variables,
-residual, builder call and torque comparison. **All 31 factors** opens the
-complete one-slice graph. The smaller Dynamics graph conditions on joint
-inputs, poses and twists. The Motion graph shows the kinematic subgraph.
-The two views share the acceleration factors.
+Select a labeled square to inspect the variables, residual and GTDynamics
+builder call. **All 31 factors** opens the complete one-slice graph.
+
+## From the model to the algorithm
+
+- Steps 1–16 introduce the 18 physical factors, the priors and the frame conventions.
+- Steps 17–18 fix the joint inputs, poses, twists and applied load. The remaining
+  graph contains 13 affine factors over 13 variable blocks.
+- Step 19 eliminates the three motor torques, the paired reaction and incoming
+  wrenches from base to tip, then the twist derivatives from tip to base.
+  Each variable touches one remaining square with an invertible frontal block.
+  The square becomes a conditional and leaves no additional factor on the parents.
+- Step 20 shows the complete directed acyclic graph before evaluation.
+- Steps 21–22 evaluate the conditionals in reverse order and compare the
+  torques against the native solution. Steps 23–26 explore applications.
+
+In steps 19 and 21, **Play steps** animates one phase and stops at its end.
+The variable buttons and arrow keys let you inspect individual operations.
+The separate motion controls change the prescribed sample.
 
 ## How the comparison works
 
@@ -44,7 +58,15 @@ Six other factor families contribute three factors each.
 | E | WrenchEquivalenceFactor | Mechanics::wrenchEquivalenceFactors |
 | τ | TorqueFactor | Mechanics::torqueFactors |
 
-[Browser RNEA](src/dynamics.js) uses a separate world-coordinate recursion.
+The exporter uses `ConstVarGraph` to condition on 18 known blocks. It linearizes
+at zero, calls `eliminateSequential(order, EliminateQR)` to build a Gaussian
+Bayes net and only then calls `optimize()` for back-substitution. It checks
+all 13 recovered blocks against a separate Gauss–Newton solve of the full graph.
+The saved torques come from that full solve.
+
+[The browser walkthrough](src/elimination.js) derives each conditional’s parents
+from the remaining factor scopes and evaluates its closed-form body-coordinate
+equation. The browser also has a separate [world-coordinate recursion](src/dynamics.js).
 Its moment is about each hinge. GTDynamics uses body-coordinate twists and
 wrenches at the centers of mass (COM), ordered angular then linear. Gravity
 acts at each COM. The fixed world force of 30 N is applied 0.22 m from the

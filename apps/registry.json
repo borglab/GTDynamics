@@ -44,7 +44,7 @@
   {
     "id": "rnea",
     "title": "RNEA",
-    "description": "Follow the recursive Newton–Euler algorithm on a three-joint arm and compare its torques with a GTDynamics factor graph.",
+    "description": "Derive the recursive Newton–Euler algorithm by conditioning and eliminating a GTDynamics factor graph, then evaluate the DAG on a three-joint arm.",
     "tag": "Inverse dynamics"
   },
   {
