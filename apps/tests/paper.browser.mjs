@@ -9,6 +9,7 @@ import apps from '../registry.json' with { type: 'json' };
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const ready = {
+  rnea: '.scene[data-ready="true"]',
   'contact-labels': '.label-scene canvas',
   'contact-initialization': '.scene canvas',
   'contact-vs-ik': '.comparison .scene canvas',
@@ -19,6 +20,7 @@ const ready = {
   'motion-planning': '.robot-canvas canvas',
 };
 const controls = {
+  rnea: '.playback',
   'contact-labels': '.time-controls',
   'contact-initialization': '.prior-controls',
   'contact-vs-ik': '.iteration-controls',

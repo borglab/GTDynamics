@@ -132,6 +132,10 @@ include(cmake/HandleTBB.cmake)              # TBB
 
 add_subdirectory(gtdynamics)
 
+# Optional offline reference data for the inverse dynamics tutorial.
+add_executable(rnea_export EXCLUDE_FROM_ALL apps/rnea/native/export.cpp)
+target_link_libraries(rnea_export PRIVATE gtdynamics)
+
 
 if(GTDYNAMICS_BUILD_MOTION_PLANNING_WEBDEMO)
   add_subdirectory(apps/motion-planning/backend)

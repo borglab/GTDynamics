@@ -42,6 +42,12 @@
     "tag": "Coupled state and dynamics estimation"
   },
   {
+    "id": "rnea",
+    "title": "RNEA",
+    "description": "Follow the recursive Newton–Euler algorithm on a three-joint arm and compare its torques with a GTDynamics factor graph.",
+    "tag": "Inverse dynamics"
+  },
+  {
     "id": "motion-planning",
     "title": "Motion Planning",
     "description": "A kinematic factor graph optimizes a Franka arm trajectory between two hand poses. Playback shows the solver iterations and resulting joint motion.",

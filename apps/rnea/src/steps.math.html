@@ -1,0 +1,28 @@
+<div id="inverse">\[ \boldsymbol{\tau}=\operatorname{RNEA}(q,\dot q,\ddot q\,;\,g,F_e) \]</div>
+<div id="frame">\[ p^w=R_i p^i+c_i,\quad T_i=(R_i,c_i) \]</div>
+<div id="screw">\[ S_i=\begin{bmatrix}z_i\\ z_i\times r_i\end{bmatrix},\qquad V_J=S_i\dot q_i \]</div>
+<div id="poe">\[ T_i=T_p M_i \exp([S_i]q_i) \]</div>
+<div id="adjoint">\[ X_i=\operatorname{Ad}_{T_i^{-1}T_p},\quad (X_i V_p)^\top F_i=V_p^\top X_i^\top F_i \]</div>
+<div id="carry">\[ V_{\rm carried}=X_i V_p,\quad V_p=(\omega_p,u_p) \]</div>
+<div id="relative">\[ V_{\rm relative}=S_i\dot q_i \]</div>
+<div id="velocity">\[ V_i=X_i V_p+S_i\dot q_i \]</div>
+<div id="derivative">\[ A_i=\dot V_i,\qquad \ddot c_i=R_i(\dot u_i+\omega_i\times u_i) \]</div>
+<div id="bracket">\[ \operatorname{ad}_{V}=\begin{bmatrix}[\omega]_\times&0\\{}[u]_\times&[\omega]_\times\end{bmatrix} \]</div>
+<div id="acceleration">\[ A_i=X_i A_p+S_i\ddot q_i+\operatorname{ad}_{V_i}S_i\dot q_i \]</div>
+<div id="inertia">\[ D_i=G_i A_i-\operatorname{ad}_{V_i}^{\top}G_i V_i \]</div>
+<div id="balance">\[ F_i+F_{r,i}+F_{g,i}+F_{e,i}=D_i \]</div>
+<div id="wrench">\[ F_i=D_i+X_{i+1}^\top F_{i+1}-F_{g,i}-F_{e,i} \]</div>
+<div id="torque">\[ \tau_i = S_i^\top F_i,\qquad F_i=(m_i,f_i) \]</div>
+<div id="base">\[ V_0=A_0=0,\qquad F_{g,i}=(0,m_i R_i^\top g) \]</div>
+<div id="forward">\[ \begin{aligned} V_i &= X_i V_{i-1}+S_i\dot q_i \\ A_i &= X_i A_{i-1}+S_i\ddot q_i+\operatorname{ad}_{V_i}S_i\dot q_i \end{aligned} \]</div>
+<div id="backward">\[ \begin{aligned} F_i &= D_i+X_{i+1}^\top F_{i+1}-F_{g,i}-F_{e,i}\\ \tau_i &= S_i^\top F_i \end{aligned} \]</div>
+<div id="path">\[ p(t)\ \longrightarrow\ q(t),\dot q(t),\ddot q(t)\ \longrightarrow\ \tau(t) \]</div>
+<div id="terms">\[ \tau=B(q)\ddot q+C(q,\dot q)\dot q+g_q-J^\top f_e \]</div>
+<div id="mass">\[ B_{:j}=\operatorname{RNEA}(q,0,e_j\,;\,0,0) \]</div>
+<div id="direct">\[ B\ddot q=\tau-C\dot q-g_q+J^\top f_e \]</div>
+<div id="r-pose">\[ r_T=\log(T_i^{-1}T_p M_i\exp([S_i]q_i)) \]</div>
+<div id="r-twist">\[ r_V=X_i V_p+S_i\dot q_i-V_i \]</div>
+<div id="r-acceleration">\[ r_A=X_i A_p+S_i\ddot q_i+\operatorname{ad}_{V_i} S_i\dot q_i-A_i \]</div>
+<div id="r-balance">\[ r_F=F_i+F_{r,i}+F_{g,i}+F_{e,i}-D_i \]</div>
+<div id="r-equivalence">\[ r_{\rm pair}=F_{r,p}+X_i^\top F_i \]</div>
+<div id="r-torque">\[ r_\tau=S_i^\top F_i-\tau_i \]</div>
