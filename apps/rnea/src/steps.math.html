@@ -12,11 +12,11 @@
 <div id="screw">\[ S_i=\begin{bmatrix}z_i\\ z_i\times r_i\end{bmatrix},\qquad V_J=S_i\dot q_i \]</div>
 <div id="poe">\[ T_i=T_p M_i \exp([S_i]q_i) \]</div>
 <div id="adjoint">\[ X_i=\operatorname{Ad}_{T_i^{-1}T_p},\quad (X_i V_p)^\top F_i=V_p^\top X_i^\top F_i \]</div>
-<div id="carry">\[ V_{\rm carried}=X_i V_p,\quad V_p=(\omega_p,u_p) \]</div>
+<div id="carry">\[ V_p=\begin{bmatrix}\omega_p\\v_p\end{bmatrix},\qquad V_{\rm carried}=X_i V_p \]</div>
 <div id="relative">\[ V_{\rm relative}=S_i\dot q_i \]</div>
-<div id="velocity">\[ V_i=X_i V_p+S_i\dot q_i \]</div>
-<div id="derivative">\[ A_i=\dot V_i,\qquad \ddot c_i=\mathcal{R}_i(\dot u_i+\omega_i\times u_i) \]</div>
-<div id="bracket">\[ \operatorname{ad}_{V}=\begin{bmatrix}[\omega]_\times&0\\{}[u]_\times&[\omega]_\times\end{bmatrix} \]</div>
+<div id="velocity">\[ \begin{aligned} V_i &= X_i V_p+S_i\dot q_i = \begin{bmatrix}\omega_i\\v_i\end{bmatrix} \\ v_i &= \mathcal{R}_i^\top\dot c_i \end{aligned} \]</div>
+<div id="derivative">\[ \begin{aligned} A_i &= \dot V_i = \begin{bmatrix}\dot\omega_i\\\dot v_i\end{bmatrix} \\ \ddot c_i &= \mathcal{R}_i(\dot v_i+\omega_i\times v_i) \end{aligned} \]</div>
+<div id="bracket">\[ \operatorname{ad}_{V_i}=\begin{bmatrix}[\omega_i]_\times&0\\{}[v_i]_\times&[\omega_i]_\times\end{bmatrix} \]</div>
 <div id="acceleration">\[ A_i=X_i A_p+S_i\ddot q_i+\operatorname{ad}_{V_i}S_i\dot q_i \]</div>
 <div id="inertia">\[ D_i=G_i A_i-\operatorname{ad}_{V_i}^{\top}G_i V_i \]</div>
 <div id="balance">\[ F_i+R_{i+1}+F_{g,i}+F_{e,i}=D_i \]</div>
