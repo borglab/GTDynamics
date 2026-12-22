@@ -489,13 +489,13 @@ onBeforeUnmount(() => {
     <AppPaper :app="app">
       <template #graph>
         <section class="full-graph" ref="fullGraph">
-          <h3>One time slice · 31 factors and 31 variables</h3>
-          <p>Blue squares constrain motion. Amber squares constrain forces and moments. The 13 gray squares fix the base pose, twist and twist derivative, the joint angles, rates and {{ forward ? 'torques' : 'accelerations' }}, and the applied wrench. Select a labeled square to see its residual.</p>
+          <h3>Factor graph at the selected time</h3>
+          <p>Of the 31 factors, the nine blue squares constrain motion and the nine amber squares constrain forces and moments. The 13 gray squares specify the base state, joint angles, rates, {{ forward ? 'torques' : 'accelerations' }} and external load. Select a labeled square to inspect its residual.</p>
           <div class="scroll-graph">
             <ChainGraph :forward="!!forward" view="full" :kind="kind" :link="link" @inspect="inspectNode" />
           </div>
           <p>P · pose &nbsp; V · twist &nbsp; A · twist derivative &nbsp; W · wrench balance &nbsp; E · wrench equivalence &nbsp; τ · torque</p>
-          <p>At joint i, the wrench Fᵢ acts on the child and the reaction Rᵢ acts on its parent p. The applied wrench Fₑ acts on link 2. Each wrench lists moment first and force second.</p>
+          <p>At joint i, the wrench Fᵢ acts on the child and the reaction Rᵢ acts on its parent p. Link 2 also experiences the applied wrench Fₑ. In each wrench, the first three entries give the moment and the last three give the force.</p>
         </section>
         <div class="graph-picker">
           <button v-for="(factor, kind) in factors" :key="kind" @click="inspectFactor(kind)">
@@ -503,33 +503,33 @@ onBeforeUnmount(() => {
             <div class="residual equation" v-html="equation('r-' + kind)"></div>
           </button>
         </div>
-        <p>Each diagram shows one factor and its variables. The equation below it gives the residual, which must be zero. Select a diagram to inspect the factor on the arm.</p>
+        <p>The equation below each factor gives its residual as a function of the adjacent variables. Select a diagram to inspect the corresponding constraint on the arm.</p>
       </template>
       <template #mathematics>
         <template v-if="isPhysics">
-          <h3>Two questions, one model</h3>
-          <p>With joint angles q, rates q̇ and the load fixed, inverse dynamics takes accelerations q̈ as inputs and returns torques τ. Forward dynamics reverses those roles.</p>
+          <h3>Joint torque and acceleration</h3>
+          <p>For fixed joint angles q, rates q̇ and external load, inverse dynamics determines the torques τ required for prescribed accelerations q̈. In forward dynamics, the torques are given and we solve for q̈.</p>
           <div class="equation" v-html="equation('choices')"></div>
         </template>
         <template v-else-if="forward">
-          <h3>How a joint contributes to its parent’s inertia</h3>
+          <h3>Articulated inertia at the parent link</h3>
           <p>The child twist derivative Aᵢ combines the transported parent derivative XᵢAₚ, the velocity bracket cᵢ and the joint term Sᵢq̈ᵢ. After eliminating the downstream links, the wrench Fᵢ depends on Aᵢ through the articulated inertia Iᵢᴬ and bias wrench pᵢᴬ.</p>
           <div class="equation" v-html="equation('aba-motion')"></div>
           <div class="equation" v-html="equation('aba-inertia')"></div>
-          <p>Substitute both expressions into the torque equation τᵢ = SᵢᵀFᵢ. The coefficient of q̈ᵢ is the joint inertia dᵢ. Subtracting the bias torque gives the effective torque τ̃ᵢ.</p>
+          <p>Substituting both expressions into τᵢ = SᵢᵀFᵢ gives the joint inertia dᵢ as the coefficient of q̈ᵢ. The effective torque τ̃ᵢ is the motor torque less the projection of the bias wrench.</p>
           <div class="equation" v-html="equation('aba-pivot')"></div>
           <p>Eliminating q̈ᵢ gives the Schur complement Īᵢ. The reaction adds Xᵢᵀ Īᵢ Xᵢ to the parent inertia and Xᵢᵀ p̄ᵢ to its bias. Since p̄ᵢ depends on τᵢ, the parent’s equation now includes that torque. The purple columns track these dependencies.</p>
           <div class="equation" v-html="equation('aba-reduce')"></div>
-          <p>Compare Original with ABA to see the effect of substitution. Follow steps shows each intermediate matrix. Select a block to inspect its coefficients.</p>
+          <p>The Original and ABA views show the matrix before and after elimination. In the Follow steps view, you can select a block to inspect its coefficients after each substitution.</p>
         </template>
         <template v-else>
-          <h3>From an equality to an assignment</h3>
-          <p>The torque factor relates F₂ and τ₂. Eliminating τ₂ gives a rule for computing it from F₂. The arrow records that dependency before either value is known.</p>
+          <h3>Elimination of the shoulder torque</h3>
+          <p>Only the torque factor contains τ₂, so we can solve its equation for τ₂ in terms of F₂. The arrow records this dependency before either value is known.</p>
           <div class="equation" v-html="equation('example')"></div>
-          <h3>Why reordering suffices for this arm</h3>
+          <h3>Block triangular structure of the RNEA system</h3>
           <p>Each variable occurs in just one remaining factor when its turn comes. Its coefficient block is invertible, so we can solve for the variable without changing any other row. Moving that row and column to the next diagonal position leaves zeros below the pivot.</p>
           <div class="equation" v-html="equation('triangular')"></div>
-          <p>P reorders the equations and Q reorders the unknowns into y. After 13 pivots, the matrix is block upper triangular. Back-substitution starts at the bottom with A₀. Select a tile to see its dimensions, coefficients and right-hand side.</p>
+          <p>The row permutation P and column permutation Q put the equations and unknowns in elimination order. The resulting matrix is block upper triangular, so back-substitution begins with A₀ in the last block row.</p>
           <p>In the DAG, each assignment for yⱼ has a constant term cⱼ. The blocks Dⱼ multiply the input accelerations u, and the blocks Cⱼₖ multiply values yₖ computed earlier in back-substitution.</p>
         </template>
         <template v-if="!isPhysics">

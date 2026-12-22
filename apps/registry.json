@@ -9,19 +9,19 @@
   {
     "id": "arm-physics",
     "title": "Arm Physics",
-    "description": "Build the factor graph for a three-joint arm. Trace each motion and wrench equation to its GTDynamics factor.",
+    "description": "The GTDynamics factor graph for a three-joint arm relates the motion of adjacent links to the wrenches transmitted at each joint.",
     "tag": "Rigid-body physics"
   },
   {
     "id": "rnea",
     "title": "RNEA",
-    "description": "Find the motor torques for a prescribed motion. See how elimination gives the two passes of the recursive Newton–Euler algorithm.",
+    "description": "The recursive Newton–Euler algorithm computes motor torques for a prescribed motion by propagating accelerations outward and wrenches inward.",
     "tag": "Inverse dynamics"
   },
   {
     "id": "aba",
     "title": "ABA",
-    "description": "Find the joint accelerations for prescribed motor torques. Follow the articulated-body algorithm from the tip to the base and back.",
+    "description": "The articulated-body algorithm accounts for the inertia of downstream links when computing joint accelerations from motor torques.",
     "tag": "Forward dynamics"
   },
   {

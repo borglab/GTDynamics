@@ -1,4 +1,4 @@
-const chapters = ['The model', 'Motion factors', 'Wrench factors', 'Conditioning', 'Elimination', 'Evaluate DAG', 'Applications'];
+const chapters = ['The model', 'Motion factors', 'Wrench factors', 'Conditioning', 'Elimination', 'Back-substitution', 'Applications'];
 
 // A step selects a drawing, an equation, and one group in the native graph.
 function step(title, text, equation, factor, view, link = 2) {
@@ -7,44 +7,44 @@ function step(title, text, equation, factor, view, link = 2) {
 
 const sections = [
   [
-    { ...step('One graph for the whole arm', 'Each square represents a factor. The circles connected to it are the variables in its equation. All 18 residuals must vanish. Select a square to inspect its equation.', 'physics', 'balance', 'path', 0), phase: 'physics' },
-    { ...step('What do we prescribe?', 'Given joint angles q, rates q̇ and the load, we can prescribe accelerations q̈ to find torques τ, or vice versa. The gray squares show the first choice.', 'choices', 'torque', 'path', 0), phase: 'model' },
-    step('Define the link pose', 'The pose factor relates two link frames. Each frame has its origin at the link’s center of mass (COM). The pose Tᵢ maps local points to world coordinates using rotation ℛᵢ and COM position cᵢ.', 'frame', 'pose', 'frame'),
-    step('Describe the hinge motion', 'How does the joint angle change the pose? The screw Sᵢ gives the motion per unit joint rate. Its upper half is the hinge axis zᵢ. Its lower half accounts for the offset rᵢ from hinge to COM.', 'screw', 'pose', 'screw'),
-    step('Relate the two poses', 'At zero joint angle, Mᵢ gives the child pose relative to its parent. Applying the joint rotation gives the pose Tᵢ that the factor requires for parent pose Tₚ and angle qᵢ.', 'poe', 'pose', 'frames'),
-    step('Change the reference frame', 'To compare velocities, the twist factor needs both in the same frame. The relative pose determines Xᵢ, which shifts the reference point from the parent COM to the child COM and rotates the axes.', 'adjoint', 'twist', 'frames'),
+    { ...step('The arm’s factor graph', 'The arm has six physical constraints per joint. Each square represents a constraint whose residual must vanish, and the adjacent circles identify its variables. Select a square to inspect the equation.', 'physics', 'balance', 'path', 0), phase: 'physics' },
+    { ...step('Prescribed joint variables', 'For given angles q, rates q̇ and load, prescribing the accelerations q̈ determines the motor torques τ. The gray squares show these prescribed values. In forward dynamics we prescribe τ instead of q̈.', 'choices', 'torque', 'path', 0), phase: 'model' },
+    step('Link coordinates', 'We attach a frame to each link at its center of mass (COM). The pose Tᵢ maps a point to world coordinates by rotating it with ℛᵢ and adding the COM position cᵢ.', 'frame', 'pose', 'frame'),
+    step('The joint screw', 'Let rᵢ point from the hinge to the COM. For a unit rotation rate about the axis zᵢ, the COM velocity is zᵢ × rᵢ. These angular and linear velocities form the screw Sᵢ.', 'screw', 'pose', 'screw'),
+    step('The pose constraint', 'The transform Mᵢ gives the child pose relative to its parent at zero joint angle. Composing Mᵢ with the rotation about Sᵢ gives the relative pose that the factor requires at angle qᵢ.', 'poe', 'pose', 'frames'),
+    step('The twist transform', 'The parent and child twists refer to different points and axes. The transform Xᵢ expresses the parent’s motion at the child COM in child coordinates, so the two contributions can be added.', 'adjoint', 'twist', 'frames'),
   ],
   [
-    step('Carry the parent’s motion', 'The parent twist Vₚ stacks angular velocity ωₚ and COM velocity vₚ in parent coordinates. The first term in the twist factor gives the motion the child inherits even with its joint locked.', 'carry', 'twist', 'carry'),
-    step('Add the joint’s motion', 'The second term gives the child’s motion relative to its parent. Multiply the joint screw Sᵢ by the joint rate q̇ᵢ to obtain the angular and linear velocities shown here.', 'relative', 'twist', 'relative'),
-    step('Constrain the child twist', 'The twist factor requires Vᵢ to equal the sum of both contributions. Gold shows angular velocity ωᵢ. Blue shows COM velocity, with world components ċᵢ and link-frame components vᵢ.', 'velocity', 'twist', 'velocity'),
-    step('Differentiate the twist', 'The lower half of the twist derivative Aᵢ measures how vᵢ changes in rotating axes. For world COM acceleration, add the rotation term and express the result in world axes.', 'derivative', 'acceleration', 'velocity'),
-    step('Account for the moving frame', 'Differentiating XᵢVₚ introduces a Lie bracket because Xᵢ changes with the joint angle. The matrix below acts on the relative twist. Each block [a]× maps b to a × b.', 'bracket', 'acceleration', 'velocity'),
-    step('Constrain the twist derivative', 'The acceleration factor combines the parent contribution, joint acceleration and Lie bracket. The arrows show the joint term Sᵢq̈ᵢ. When the joint rate is zero, the bracket vanishes.', 'acceleration', 'acceleration', 'joint-acceleration'),
+    step('Motion due to the parent', 'The parent twist Vₚ contains angular velocity ωₚ and COM velocity vₚ in parent coordinates. If the joint is locked, the child’s entire twist is XᵢVₚ.', 'carry', 'twist', 'carry'),
+    step('Relative motion at the joint', 'As the joint turns at rate q̇ᵢ, the child acquires an additional twist Sᵢq̇ᵢ relative to its parent. The arrows show the angular and linear parts of this term.', 'relative', 'twist', 'relative'),
+    step('The twist constraint', 'Adding the two twists gives the angular velocity ωᵢ (gold) and COM velocity (blue) of the child. The COM velocity has coordinates ċᵢ in the world frame and vᵢ in the link frame.', 'velocity', 'twist', 'velocity'),
+    step('The twist derivative', 'The lower half of Aᵢ is the derivative of vᵢ in rotating coordinates. The cross product accounts for rotation of the axes when we compute the world acceleration of the COM.', 'derivative', 'acceleration', 'velocity'),
+    step('The velocity bracket', 'Since Xᵢ varies with joint angle, differentiating XᵢVₚ introduces a Lie bracket. We compute it by applying the matrix below to the relative twist Sᵢq̇ᵢ, where [a]× b means a × b.', 'bracket', 'acceleration', 'velocity'),
+    step('The acceleration constraint', 'Differentiating the twist constraint gives the equation for Aᵢ. The arrows show the contribution Sᵢq̈ᵢ, which can be nonzero even when the joint rate and the velocity bracket vanish.', 'acceleration', 'acceleration', 'joint-acceleration'),
   ],
   [
-    step('Find the required wrench', 'The wrench factor balances moments and forces about the COM. Spatial inertia Gᵢ maps twist to momentum. Differentiating that momentum in the moving frame gives the required wrench Dᵢ, with moment above force.', 'inertia', 'balance', 'velocity'),
-    step('Balance the link', 'The incoming wrench Fᵢ, child reaction Rᵢ₊₁, gravity and applied load must sum to Dᵢ. The tip has no child reaction. Toggle the 30 N load to see where it acts on link 2.', 'balance', 'balance', 'gravity'),
-    step('Pair action and reaction', 'At joint i, Fᵢ acts on the child and Rᵢ on the parent. The factor uses Xᵢᵀ to express both at the parent COM. They must cancel. The transpose preserves power.', 'pair', 'equivalence', 'frames'),
-    step('Project onto the joint screw', 'The torque factor equates motor torque τᵢ with the projection of Fᵢ onto Sᵢ. The screw’s linear part accounts for the moment of the force about the hinge.', 'torque', 'torque', 'screw'),
+    step('The inertial wrench', 'The wrench Dᵢ required by the motion is the rate of change of momentum GᵢVᵢ. The second term accounts for expressing momentum in the moving link frame.', 'inertia', 'balance', 'velocity'),
+    step('Link wrench balance', 'The joint wrench Fᵢ, reaction Rᵢ₊₁, gravity and applied load must sum to Dᵢ. Only link 2 has an applied load variable, and the free tip has no child reaction.', 'balance', 'balance', 'gravity'),
+    step('The reaction at a joint', 'The child wrench Fᵢ and parent reaction Rᵢ cancel when expressed at the same point in the same frame. We use Xᵢᵀ to transform Fᵢ because the power must be independent of the frame.', 'pair', 'equivalence', 'frames'),
+    step('Motor torque', 'Projecting the child wrench Fᵢ onto the joint screw Sᵢ gives the moment about the hinge axis. The linear part of Sᵢ accounts for the offset between the hinge and the COM.', 'torque', 'torque', 'screw'),
   ],
   [
-    { ...step('Choose the inputs', 'Which torques produce the prescribed joint accelerations? Forward kinematics gives the poses T and twists V from joint angles and rates. These quantities and the load Fₑ form the known set K. The accelerations remain inputs in purple.', 'known', 'twist', 'path', 0), phase: 'known' },
-    { ...step('Condition the graph', 'Substituting the known values leaves 63 linear equations for 63 unknowns at any input u. The last three columns multiply u. Compare Original and RNEA to see how the row and column order changes.', 'conditioned', 'acceleration', 'path', 0), phase: 'conditioned' },
+    { ...step('Inverse dynamics inputs', 'We seek the motor torques for prescribed joint accelerations u. The known set K includes the joint angles and rates, the poses and twists computed by forward kinematics, and the applied wrench Fₑ.', 'known', 'twist', 'path', 0), phase: 'known' },
+    { ...step('Linear constraints', 'Substituting K leaves 63 linear equations for 63 unknowns x. The last three columns multiply the input accelerations u, so changing u changes the right-hand side b − Bu of the system for x.', 'conditioned', 'acceleration', 'path', 0), phase: 'conditioned' },
   ],
   [
-    { ...step('Eliminate one variable at a time', 'Eliminate torques first, then wrench pairs, then twist derivatives. At each step, only one remaining factor contains the chosen variable. Solve for it and record the assignment without evaluating it.', 'ordering', 'torque', 'path', 0), phase: 'build' },
-    { ...step('Read the completed DAG', 'The 13 assignments form a directed acyclic graph (DAG). Reordering rows and columns gives a block upper triangular matrix. Each nonzero block to the right of a pivot identifies an input to that assignment.', 'dag', 'acceleration', 'path', 0), phase: 'ready' },
+    { ...step('RNEA elimination order', 'We eliminate torques first, then wrench pairs, then twist derivatives. In this order each variable occurs in just one remaining factor, so we can record its equation as an assignment without updating other rows.', 'ordering', 'torque', 'path', 0), phase: 'build' },
+    { ...step('Dependencies in the DAG', 'The 13 assignments form a directed acyclic graph (DAG). In the reordered matrix, each nonzero block to the right of a pivot corresponds to an arrow into the variable determined by that row.', 'dag', 'acceleration', 'path', 0), phase: 'ready' },
   ],
   [
-    { ...step('Evaluate in reverse order', 'Start at the fixed base. Propagate twist derivatives to the tip, then compute wrenches back toward the base. Project each wrench onto its joint screw to obtain the motor torques.', 'evaluation', 'acceleration', 'path', 0), phase: 'run' },
-    { ...step('Check the motor torques', 'Compare the torques from the DAG with a direct QR solve of the original 63 × 63 system. Change gravity or the load to see how the torques change for the same motion.', 'torque', 'torque', 'path', 0), phase: 'solved' },
+    { ...step('Back-substitution', 'Evaluating the assignments in reverse order gives the twist derivatives from base to tip. The return pass computes the joint wrenches, whose projections onto the joint screws give the motor torques.', 'evaluation', 'acceleration', 'path', 0), phase: 'run' },
+    { ...step('Motor torques and direct QR', 'The table compares each torque with the result of solving the original 63 × 63 system by QR factorization. Changing gravity or the applied load changes the required torques for the same motion.', 'torque', 'torque', 'path', 0), phase: 'solved' },
   ],
   [
-    step('Follow the tool path', 'The tool traces a figure eight in four seconds. Inverse kinematics gives the elbow-up joint angles. Centered differences give their rates and accelerations, which RNEA uses to compute torque.', 'path', 'pose', 'path', 0),
-    step('Separate the torque contributions', 'At a fixed pose, evaluate RNEA separately for inertia, velocity effects, gravity and the applied load. The four contributions sum to the motor torque at each joint.', 'terms', 'balance', 'terms', 0),
-    step('Build the mass matrix', 'Set rates, gravity and load to zero. Give only joint j unit acceleration. The torque vector gives column j of the mass matrix B in kg·m². Select a column to inspect it.', 'mass', 'acceleration', 'mass', 0),
-    step('Recover joint accelerations', 'RNEA at zero acceleration gives the torque due to velocity, gravity and load. Subtract it from the applied torque and solve the mass matrix equation for joint accelerations.', 'direct', 'torque', 'terms', 0),
+    step('Motion along the tool path', 'The tool traces a figure eight in four seconds. Inverse kinematics gives the elbow-up joint angles along the path, and centered differences approximate the joint rates and accelerations used by RNEA.', 'path', 'pose', 'path', 0),
+    step('Contributions to motor torque', 'At a fixed configuration, separate evaluations of RNEA isolate the contributions of inertia, velocity, gravity and the applied load. Each row of the table gives their sum for one motor.', 'terms', 'balance', 'terms', 0),
+    step('Columns of the mass matrix', 'With joint rates, gravity and load set to zero, the torque equation reduces to τ = Bq̈. Giving joint j unit acceleration while holding the others at zero therefore yields column j of B.', 'mass', 'acceleration', 'mass', 0),
+    step('Joint accelerations', 'Evaluating RNEA at zero joint acceleration gives the torque due to velocity, gravity and load. Subtracting this from the motor torque leaves the linear system for q̈ shown below.', 'direct', 'torque', 'terms', 0),
   ],
 ];
 export function tutorial(names, groups) {
@@ -57,26 +57,26 @@ export const inverse = tutorial(chapters.slice(3), sections.slice(3));
 export const factors = {
   pose: {
     name: 'PoseFactor', call: 'kin.graph(slice, robot)', keys: ['Tₚ', 'qᵢ', 'Tᵢ'],
-    text: 'Given the parent pose and joint angle, the pose factor predicts the child pose. The residual is the six-component pose error between this prediction and Tᵢ.',
+    text: 'The six components of the residual measure the pose error between Tᵢ and the child pose predicted by Tₚ and qᵢ.',
   },
   twist: {
     name: 'TwistFactor', call: 'kin.twistObjectives(slice, robot)', keys: ['Vₚ', 'qᵢ', 'q̇ᵢ', 'Vᵢ'],
-    text: 'The joint angle sets the transform Xᵢ. The factor adds the parent and joint contributions in the child frame and subtracts the child twist Vᵢ.',
+    text: 'The residual compares Vᵢ with the sum of the parent and joint twists in child coordinates. The joint angle determines the transform Xᵢ.',
   },
   acceleration: {
     name: 'TwistAccelFactor', call: 'dyn.aFactors(slice, robot)', keys: ['Aₚ', 'qᵢ', 'q̇ᵢ', 'q̈ᵢ', 'Vᵢ', 'Aᵢ'],
-    text: 'The factor subtracts Aᵢ from the predicted twist derivative. The bracket accounts for the moving frame. A separate constraint fixes the base derivative A₀ at zero.',
+    text: 'The residual compares Aᵢ with the derivative of the twist predicted by the joint model. A separate constraint fixes the base derivative A₀ at zero.',
   },
   balance: {
     name: 'WrenchFactor', call: 'dyn.wrenchBalanceFactors(slice, robot, loads)', keys: ['Tᵢ', 'Vᵢ', 'Aᵢ', 'Fᵢ', 'Rᵢ₊₁', 'Fₑ'],
-    text: 'The residual is the sum of the applied wrenches minus the wrench required by the motion. Only link 2 has an external load variable. Link 3 has no child reaction.',
+    text: 'The residual is the net wrench on the link minus the inertial wrench Dᵢ. The applied load enters only the balance for link 2, and the child reaction is absent at the tip.',
   },
   equivalence: {
     name: 'WrenchEquivalenceFactor', call: 'mech.wrenchEquivalenceFactors(slice, robot)', keys: ['Rᵢ', 'qᵢ', 'Fᵢ'],
-    text: 'The factor transforms the child wrench into the parent frame and adds the parent reaction. The residual vanishes when the two wrenches cancel.',
+    text: 'The joint angle determines how to transform Fᵢ to the parent frame. Adding the reaction Rᵢ in that frame gives the residual.',
   },
   torque: {
     name: 'TorqueFactor', call: 'mech.torqueFactors(slice, robot)', keys: ['Fᵢ', 'τᵢ'],
-    text: 'The residual is the moment about the hinge minus the motor torque. With zero rotor inertia, only Fᵢ and τᵢ enter this factor.',
+    text: 'The residual compares the moment about the hinge with the motor torque. Since we neglect rotor inertia, the factor depends only on Fᵢ and τᵢ.',
   },
 };
