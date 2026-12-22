@@ -64,7 +64,8 @@ Blocks occupy equal space for readability. Hover over a block to locate its
 constraint or assignment in the graph, or select it to see its dimensions,
 coefficients and the corresponding right-hand side. The full RNEA permutation
 leaves every block below the diagonal empty. Back-substitution starts at A₀
-in the bottom row and finishes with the torques at the top.
+in the bottom row and finishes with the torques at the top. Select a DAG node
+to highlight its direct parents, incoming arrows and corresponding matrix row.
 
 ## How the comparison works
 

@@ -125,6 +125,17 @@ try {
   await app.locator('footer .next').click();
   assert.equal(await graph.locator('.assignment path').count(), 17);
   assert.match(await app.locator('.dag-note').innerText(), /0 evaluated/);
+  const node = label => graph.getByRole('button', {name: 'Parents of ' + label, exact: true});
+  const parentLabels = async () => (await graph.locator('g.parent text').allTextContents()).sort();
+  await node('F₂').click();
+  await node('τ₂').hover();
+  assert.deepEqual(await parentLabels(), ['A₂', 'R₃']);
+  assert.equal(await graph.locator('.assignment path.traced').count(), 2);
+  assert.equal(await matrix.locator('.block.active.pivot').getAttribute('aria-label'), 'WrenchFactor 2 × F₂');
+  await node('τ₂').click();
+  assert.deepEqual(await parentLabels(), ['F₂']);
+  await node('τ₂').click();
+  assert.deepEqual(await parentLabels(), []);
   await app.locator('footer .next').click();
   for (let n = 1; n <= 13; n++) {
     await app.locator('.order button').nth(n-1).click();
@@ -187,6 +198,14 @@ try {
   assert.match(await app.locator('.dag-note').innerText(), /0 evaluated/);
   assert.equal(await graph.locator('g.skipped').count(), 6);
   assert.equal(await matrix.locator('.pivot.skipped').count(), 6);
+  await node('q̈₂').click();
+  assert.deepEqual(await parentLabels(), ['A₁', 'τ₂', 'τ₃']);
+  assert.equal(await graph.locator('.assignment path.traced.command').count(), 2);
+  await node('A₀').press('Enter');
+  assert.deepEqual(await parentLabels(), []);
+  assert.match(await graph.locator('.factor-name').innerText(), /Fixed base · No parents/);
+  await node('A₀').press('Escape');
+  assert.equal(await graph.locator('.current').count(), 0);
   await jump('run');
   assert.equal(await app.locator('.order button').count(), 7);
   for (let n = 1; n <= 7; ++n) {
@@ -195,8 +214,10 @@ try {
     assert.equal((await outputs.allTextContents()).filter(t => t !== '—').length, Math.floor(n/2));
   }
   const driven = await outputs.allTextContents();
-  await graph.locator('g.root').last().hover();
-  assert(await graph.locator('g.related').count() > 2);
+  await node('τ₃').hover();
+  assert.deepEqual(await parentLabels(), []);
+  assert.equal(await graph.locator('.assignment path.traced').count(), 0);
+  assert.match(await graph.locator('.factor-name').innerText(), /Input · No parents/);
   await app.getByLabel('Input τ₃').fill('1.25');
   assert.notDeepEqual(await outputs.allTextContents(), driven);
   await app.getByLabel('Drive').uncheck();

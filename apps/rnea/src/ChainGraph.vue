@@ -18,8 +18,24 @@ const arrowId = useId();
 function tone(key) {
   return focusKey.value === key ? 'active' : props.values?.[key] !== undefined ? 'done' : 'idle';
 }
-const focusKey = computed(() => graph.value.dag?.find(c => c.factor.id === props.highlighted)?.key ?? props.current);
-const parents = computed(() => graph.value.dag?.find(c => c.key === focusKey.value)?.parents ?? []);
+const hovering = ref(null), hoveredKey = ref(null), pinnedKey = ref(null);
+const assignments = computed(() => new Map(graph.value.dag?.map(c => [c.key, c])));
+const canTrace = n => n.input || assignments.value.has(n.key);
+const traceKey = computed(() => props.highlighted || hovering.value ? null : pinnedKey.value ?? hoveredKey.value);
+const focusKey = computed(() => traceKey.value ??
+  graph.value.dag?.find(c => c.factor.id === props.highlighted)?.key ?? props.current);
+const parents = computed(() => assignments.value.get(focusKey.value)?.parents ?? []);
+function clearTrace() {
+  pinnedKey.value = hoveredKey.value = null;
+}
+function toggleTrace(key) {
+  if (pinnedKey.value === key) clearTrace();
+  else pinnedKey.value = key;
+}
+watch(() => hovering.value ?? assignments.value.get(traceKey.value)?.factor.id ?? null,
+  id => emit('highlight', id));
+watch([() => props.phase, () => props.current], clearTrace);
+watch(() => props.phase, () => { hovering.value = null; });
 function arrow(parent, child) {
   const a = graph.value.nodes[parent], b = graph.value.nodes[child];
   if (a.input && props.forward) {
@@ -30,10 +46,6 @@ function arrow(parent, child) {
   const angle = Math.atan2(b.y - a.y, b.x - a.x);
   return 'M' + a.x + ' ' + a.y + ' L' + (b.x - 18*Math.cos(angle)) + ' ' + (b.y - 18*Math.sin(angle));
 }
-const hovering = ref(null), rootFocus = ref(null);
-const dependsOnRoot = c => !rootFocus.value || c.parents.includes(rootFocus.value);
-watch(hovering, id => emit('highlight', id));
-watch(() => props.phase, () => { hovering.value = rootFocus.value = null; });
 const active = f => hovering.value || props.highlighted ? (hovering.value || props.highlighted) === f.id :
   (!props.phase || props.inspecting) && f.kind === props.kind && (!props.link || props.link === f.i);
 const selected = computed(() => new Set(graph.value.factors.filter(active).flatMap(f => f.keys)));
@@ -41,8 +53,11 @@ const title = f => f.kind === 'prior' ? 'Fixed value for ' + graph.value.nodes[f
   factors[f.kind].name + ' · ' + (f.kind === 'balance' ? 'link ' : 'joint ') + f.i;
 const name = computed(() => {
   const f = graph.value.factors.find(f => (hovering.value || props.highlighted) === f.id);
-  if (rootFocus.value && !graph.value.factors.length) return 'Direct dependencies of ' + graph.value.nodes[rootFocus.value].label;
-  if (rootFocus.value) return 'Root input · ' + graph.value.nodes[rootFocus.value].label;
+  if (traceKey.value) {
+    const node = graph.value.nodes[traceKey.value];
+    if (!parents.value.length) return node.label + (node.input ? ' · Input' : ' · Fixed base') + ' · No parents';
+    return 'Parents of ' + node.label + ' · ' + parents.value.map(k => graph.value.nodes[k].label).join(', ');
+  }
   if (f) return title(f);
   if (props.inspecting) return factors[props.kind].name;
   if (props.phase === 'physics') return '18 physical factors';
@@ -56,26 +71,29 @@ const name = computed(() => {
 
 <template>
   <div class="chain" :class="[view, {compact}]">
-    <svg :viewBox="'0 0 ' + graph.width + ' ' + graph.height" :aria-label="view + ' factor graph'">
+    <svg :viewBox="'0 0 ' + graph.width + ' ' + graph.height" :aria-label="view + ' factor graph'"
+      @click="clearTrace" @keydown.esc="clearTrace">
       <defs>
         <marker v-for="color in ['idle','done','active']" :key="color" :id="arrowId + color"
           markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
           <polygon points="0,0 8,4 0,8" :class="color" />
         </marker>
       </defs>
-      <g v-for="c in graph.dag" :key="c.key" class="assignment" :class="{muted: !dependsOnRoot(c)}">
+      <g v-for="c in graph.dag" :key="c.key" class="assignment" :class="{muted: traceKey && c.key !== traceKey}">
         <path v-for="parent in c.parents" :key="parent" :d="arrow(parent, c.key)"
-          :class="[tone(c.key), {command: graph.nodes[parent].input, skipped: graph.nodes[c.key].skipped, traced: parent === rootFocus, muted: rootFocus && parent !== rootFocus}]" :marker-end="'url(#' + arrowId + tone(c.key) + ')'" />
+          :class="[tone(c.key), {command: graph.nodes[parent].input, skipped: graph.nodes[c.key].skipped, traced: c.key === traceKey}]" :marker-end="'url(#' + arrowId + tone(c.key) + ')'" />
       </g>
       <g v-for="f in graph.factors" :key="'edges-' + f.id" :class="{lit: active(f)}">
         <path v-for="key in f.keys" :key="key" :d="edge(f, graph.nodes[key], tall)" />
       </g>
-      <g v-for="n in graph.nodes" :key="n.key" :tabindex="n.input ? 0 : undefined"
-        @mouseenter="n.input && (rootFocus = n.key)" @mouseleave="rootFocus = null"
-        @focus="rootFocus = n.key" @blur="rootFocus = null"
+      <g v-for="n in graph.nodes" :key="n.key" :tabindex="canTrace(n) ? 0 : undefined"
+        :role="canTrace(n) ? 'button' : undefined" :aria-label="canTrace(n) ? 'Parents of ' + n.label : undefined"
+        :aria-pressed="canTrace(n) ? pinnedKey === n.key : undefined"
+        @mouseenter="canTrace(n) && (hoveredKey = n.key)" @mouseleave="hoveredKey = null"
+        @click.stop="canTrace(n) && toggleTrace(n.key)"
+        @keydown.enter.prevent="toggleTrace(n.key)" @keydown.space.prevent="toggleTrace(n.key)"
         :class="{lit: selected.has(n.key), known: phase === 'known' && given.has(n.key),
           skipped: n.skipped, root: n.input || (phase === 'known' && input(n.key)),
-          related: rootFocus && (n.key === rootFocus || graph.dag?.some(c => c.key === n.key && dependsOnRoot(c))),
           evaluated: values?.[n.key] !== undefined, current: focusKey === n.key, parent: parents.includes(n.key)}">
         <circle :cx="n.x" :cy="n.y" :r="tall ? 31 : view === 'full' ? 19 : 16" />
         <text :x="n.x" :y="n.y + (tall ? 11 : 5)">{{ n.label }}</text>
@@ -96,7 +114,7 @@ const name = computed(() => {
         </template>
       </g>
     </svg>
-    <div class="factor-name">{{ name }}</div>
+    <div class="factor-name" aria-live="polite">{{ name }}</div>
   </div>
 </template>
 
@@ -125,11 +143,11 @@ text { text-anchor: middle; fill: #deeaf6; font: 16px Georgia, serif; pointer-ev
 .known circle { stroke: #8ccbff; fill: #255784; stroke-width: 3; }
 .root circle { stroke: #c9a6ff; fill: #46316b; stroke-width: 3; }
 .skipped, .assignment .command { opacity: .32; }
-.skipped.related, .skipped.current { opacity: 1; }
+.skipped.parent, .skipped.current { opacity: 1; }
 .assignment .command { stroke-dasharray: 5 3; }
 .assignment .command.idle { stroke: #be99fc; }
 .assignment .command.active, .assignment .skipped.active { opacity: .75; }
-.assignment .command.traced { opacity: 1; }
+.assignment path.traced { opacity: 1; }
 .assignment path { stroke-width: 2; }
 path.idle { stroke: #9eaec2; }
 polygon.idle { fill: #9eaec2; }
@@ -139,8 +157,8 @@ polygon.done { fill: var(--accent); }
 .parent circle { stroke: #ffc47f; stroke-width: 2.5; }
 path.active, .current circle { stroke: #ffc47f; stroke-width: 3; }
 polygon.active, .current circle { fill: #ffc47f; }
-.related circle { stroke: #e3c5ff; stroke-width: 3; }
-.assignment.muted, .assignment path.muted { opacity: .13; }
-.root[tabindex] { cursor: crosshair; outline: none; }
+.assignment.muted { opacity: .13; }
+g[aria-pressed] { cursor: pointer; outline: none; }
+g[aria-pressed]:focus-visible circle { stroke: white; stroke-width: 3; }
 .current text { fill: #0d1a25; font-weight: bold; }
 </style>
