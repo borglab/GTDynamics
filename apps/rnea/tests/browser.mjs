@@ -38,6 +38,17 @@ try {
       await app.getByLabel('Jump to step').selectOption(String(i));
       assert.equal(await app.locator('.lesson h2').textContent(), steps[i].title);
       await app.locator('.lesson .equation svg').waitFor();
+      if (steps === physics.steps) {
+        const cue = app.locator('.lesson-factor');
+        if (steps[i].phase) {
+          assert.equal(await cue.count(), 0);
+        } else {
+          const square = app.locator('.graph-side .factor-node.lit');
+          assert.equal(await cue.locator('strong').innerText(), await square.locator('text').textContent());
+          const label = await square.getAttribute('aria-label');
+          assert((await cue.innerText()).toLowerCase().endsWith(label.toLowerCase()));
+        }
+      }
       if (steps[i].phase) continue;
       await app.getByRole('button', { name: 'GTDynamics factors' }).click();
       assert(await app.locator('.lesson .factor svg').isVisible());

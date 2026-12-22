@@ -92,6 +92,8 @@ input[type=range]::-webkit-slider-thumb { appearance: none; border-radius: 50%; 
 .progress button[aria-current], .progress button:hover { background: linear-gradient(var(--accent),var(--accent)) center/100% 6px no-repeat; }
 .lesson h2 { font-size: clamp(23px, 2vw, 32px); letter-spacing: -.035em; font-weight: 550; margin: 0 0 11px; }
 .lesson p { font-size: clamp(14px, 1.09vw, 17px); line-height: 1.58; }
+.lesson-factor { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; font: 12px var(--mono); color: var(--accent); }
+.lesson-factor strong { background: var(--accent); color: #0c1721; border-radius: 3px; width: 18px; line-height: 18px; text-align: center; }
 .equation { font-size: clamp(17px, 1.4vw, 22px); color: #ebf8ff; margin: auto 0; padding: 18px 0; }
 .equation mjx-container { display: block; margin: 0 !important; text-align: center; }
 .equation svg { max-width: 100%; height: auto; }

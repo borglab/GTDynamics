@@ -49,13 +49,13 @@ const gauge = {
 };
 
 const armFactors = [
-      { name: 'PoseFactor', description: 'Kinematics::graph relates the parent and child center-of-mass (COM) poses through the joint angle. The base pose is fixed.' },
-      { name: 'TwistFactor', description: 'Kinematics::twistObjectives relates the two body twists, joint angle and joint rate. The base twist is zero.' },
-      { name: 'TwistAccelFactor', description: 'Dynamics::aFactors fixes the base derivative at zero and adds one joint equation connecting both twist derivatives, the child twist and all three joint inputs. The velocity bracket accounts for the moving frame.' },
-      { name: 'WrenchFactor', description: 'Dynamics::wrenchBalanceFactors enforces Newton–Euler balance on each moving link. The optional 30 N world-frame force on link 2 acts 0.22 m from its shoulder. Its moment about the COM uses a 0.07 m lever arm. Both components are rotated into the body frame and fixed at their prescribed values.' },
-      { name: 'WrenchEquivalenceFactor', description: 'Mechanics::wrenchEquivalenceFactors relates the two wrenches at each joint through the joint angle. Equal and opposite physical actions have different coordinates at the two COM origins.' },
-      { name: 'TorqueFactor', description: 'Mechanics::torqueFactors projects the wrench on the child onto the joint screw. GTDynamics stores moment before force, paired with angular before linear velocity.' },
-    ];
+  { name: 'PoseFactor', description: 'Kinematics::graph relates the parent and child poses through the joint angle. Each link frame has its origin at the center of mass (COM).' },
+  { name: 'TwistFactor', description: 'Kinematics::twistObjectives adds the motion inherited from the parent to the motion due to the joint rate. Both twists use child coordinates.' },
+  { name: 'TwistAccelFactor', description: 'Dynamics::aFactors relates the parent and child twist derivatives through the joint acceleration and a velocity bracket. The bracket accounts for the moving frame.' },
+  { name: 'WrenchFactor', description: 'Dynamics::wrenchBalanceFactors enforces Newton–Euler balance on each link. The optional 30 N force acts on link 2 at 0.22 m from the shoulder. Its moment about the COM uses the 0.07 m offset. The force and moment are expressed in link coordinates.' },
+  { name: 'WrenchEquivalenceFactor', description: 'Mechanics::wrenchEquivalenceFactors expresses the joint wrenches at a common point in the same frame, where they sum to zero.' },
+  { name: 'TorqueFactor', description: 'Mechanics::torqueFactors projects the child wrench onto the joint screw. Moment pairs with angular velocity and force with linear velocity.' },
+];
 
 export const papers = {
   urdf: urdfPaper,
@@ -155,27 +155,27 @@ export const papers = {
     next: 'motion-planning', nextTitle: 'Motion Planning',
   },
   'arm-physics': {
-    abstract: 'Explore the motion and wrench equations shared by inverse and forward dynamics.',
-    motivation: 'How do three hinges, three rigid links and a fixed base interact? Local equations connect their motion and forces. The same equations can answer different questions depending on which inputs we prescribe.',
-    approach: 'Start with 18 physical factors. Each contributes a residual that must vanish. The fixed base adds three boundary conditions. Joint angles, rates, the applied load and either accelerations or torques supply the remaining data.',
+    abstract: 'Build six GTDynamics factors at each joint of a three-link arm.',
+    motivation: 'What motion will a motor torque produce? What torque will produce a desired motion? Both questions start with the same equations for the links and joints.',
+    approach: 'Three factors relate poses, twists and twist derivatives across each joint. Three more enforce wrench balance, action and reaction, and torque projection. Together they give 18 physical constraints. Each factor depends only on the variables connected to its square.',
     factors: armFactors,
-    discussion: 'RNEA and ABA both begin with these equations. Choose RNEA when the desired joint accelerations are known. Choose ABA when the applied motor torques are known.',
+    discussion: 'The graph specifies which quantities must agree. Choosing inputs and an elimination order determines how to compute the remaining quantities.',
     next: 'rnea', nextTitle: 'RNEA',
   },
   rnea: {
-    abstract: 'See how ordering a sparse system of dynamics constraints gives the two passes of RNEA.',
-    motivation: 'The arm’s equations relate motion, forces and torques. Which quantities do we know, and which do we want? For inverse dynamics we prescribe joint motion and external loads. The choice of elimination order then determines how we compute the motor torques.',
-    approach: 'Forward kinematics supplies the link poses and twists. We substitute the kinematics and applied wrench, keeping joint accelerations as input variables. Each remaining factor enforces a linear equality. We eliminate torques first, then wrench pairs from base to tip and finally accelerations from tip to base. Each variable appears in just one remaining factor when it is eliminated. Solving that equation for the variable gives an assignment and identifies its inputs. Once the directed acyclic graph is complete, back-substitution follows the arrows from the base acceleration to the motor torques.',
+    abstract: 'Derive the two passes of inverse dynamics by eliminating motor torques first.',
+    motivation: 'Which motor torques produce the prescribed motion under a known load? The recursive Newton–Euler algorithm (RNEA) computes them in two passes along the arm.',
+    approach: 'Substitute the joint angles, rates, link poses, twists and applied wrench. Keep joint accelerations as inputs. The remaining constraints are linear. Eliminate torques, then wrench pairs from base to tip, then twist derivatives from tip to base. Each elimination records one assignment in a directed acyclic graph (DAG).',
     factors: armFactors,
-    discussion: 'The browser builds the DAG from the constraint graph and evaluates its assignments in reverse elimination order. The C++ reference solves the original GTDynamics equations directly with column-pivoted QR. For this serial arm, pairing each variable with its constraint exposes a block upper triangular system by permutation alone. Each link adds a fixed amount of work to the two passes. The assumptions are rigid links, ideal motors, a known external load and no friction. The prescribed quantities determine a unique solution. A different choice of known quantities can change the elimination order or leave degrees of freedom.',
+    discussion: 'Evaluating the completed graph reverses the elimination order. The outward pass computes twist derivatives. The inward pass recovers the wrenches needed for torque projection. Each link adds a fixed amount of work. This model assumes rigid links, ideal motors, a known load and no friction.',
     next: 'aba', nextTitle: 'ABA',
   },
   aba: {
-    abstract: 'Solve forward dynamics by eliminating links from the tip inward, then evaluating the completed DAG.',
-    motivation: 'What accelerations result from a given set of motor torques? The articulated-body algorithm (ABA) answers this at one instant. It accounts for the inertia and loading of every downstream link.',
-    approach: 'Fix poses, twists, angles, rates and the external load. Keep motor torques as the roots of the computation graph. For each joint, eliminate the incoming wrench, link acceleration, joint acceleration and reaction. Substituting the reaction into the parent balance carries the articulated inertia and bias inward. The last assignment fixes the base acceleration.',
+    abstract: 'Compute joint accelerations from motor torques by eliminating links from tip to base.',
+    motivation: 'How does the torque at the elbow affect the shoulder’s acceleration? The articulated-body algorithm (ABA) accounts for the motion and loading of every link beyond the shoulder.',
+    approach: 'Fix the kinematics and load. Keep motor torques as inputs. At each joint, eliminate the incoming wrench, twist derivative, joint acceleration and reaction. Substituting the reaction into the parent’s balance carries inertia and bias toward the base. The resulting directed acyclic graph (DAG) records how the accelerations depend on the torques.',
     factors: armFactors,
-    discussion: 'The browser performs block elimination on the linear GTDynamics constraints. Its answers are compared with dense column-pivoted QR. The motion slider selects a prescribed configuration and velocity, so changing the torque changes the instantaneous acceleration without integrating a new trajectory.',
+    discussion: 'The slider selects joint angles and rates from the recorded motion. Changing a torque recomputes the instantaneous accelerations at that state. The app does not integrate a new trajectory.',
     next: 'contact-labels', nextTitle: 'Contact Labels',
   },
   'motion-planning': {

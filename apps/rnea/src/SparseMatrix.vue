@@ -109,7 +109,7 @@ function open(block) {
     <div class="matrix-info">
       <div class="key"><span>Pivot</span><span>Dependency</span><span>Root input</span></div>
       <output>{{ hover ? rowLabel(hover.row) + ' × ' + label(hover.col) + ' · ' + hover.height + ' × ' + hover.width + ' block' : status }}</output>
-      <small>Ax + Bu = b · The last three columns multiply u</small>
+      <small>Ax + Bu = b · The last three columns multiply u = {{ forward ? 'τ' : 'q̈' }}</small>
       <small>Select a block to see its coefficients.</small>
     </div>
     <dialog ref="dialog" aria-label="Matrix block coefficients" @close="inspect(null)"

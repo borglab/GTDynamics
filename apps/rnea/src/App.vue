@@ -4,6 +4,7 @@ import AppAbstract from '../../shared/paper/AppAbstract.vue';
 import AppPaper from '../../shared/paper/AppPaper.vue';
 import { cases, decompose, intervals, period, kinematics, rnea } from './dynamics.js';
 import { physics, inverse, factors } from './lessons.js';
+import { factorSymbols } from './graph.js';
 import { evaluate, eliminate } from './elimination.js';
 import { useDerivation } from './useDerivation.js';
 import { createScene } from './scene.js';
@@ -402,6 +403,10 @@ onBeforeUnmount(() => {
             </div>
             <h2 aria-live="polite">{{ selected && showFactors ? factors[kind].name + ' · ' + (kind === 'balance' ? 'Link ' : 'J') + link : lesson.title }}</h2>
             <template v-if="!showFactors">
+              <div v-if="isPhysics && !phase" class="lesson-factor">
+                <strong>{{ factorSymbols[kind] }}</strong>
+                {{ factors[kind].name }} · {{ kind === 'balance' ? 'Link' : 'Joint' }} {{ link }}
+              </div>
               <div v-if="current" class="assignment-name" aria-live="polite">
                 {{ current.factor.kind === 'prior' ? 'Fixed base' : factors[current.factor.kind].name }}
                 <strong>{{ assignment }}</strong>
@@ -485,12 +490,12 @@ onBeforeUnmount(() => {
       <template #graph>
         <section class="full-graph" ref="fullGraph">
           <h3>One time slice · 31 factors and 31 variables</h3>
-          <p>Blue squares enforce motion. Amber squares enforce wrench balance, action–reaction and torque projection. Small gray squares fix the base, joint angles, rates, {{ forward ? 'torques' : 'accelerations' }} and applied wrench. Select any labeled square to inspect its residual on the arm.</p>
+          <p>Blue squares constrain motion. Amber squares constrain forces and moments. The 13 gray squares fix the base pose, twist and twist derivative, the joint angles, rates and {{ forward ? 'torques' : 'accelerations' }}, and the applied wrench. Select a labeled square to see its residual.</p>
           <div class="scroll-graph">
             <ChainGraph :forward="!!forward" view="full" :kind="kind" :link="link" @inspect="inspectNode" />
           </div>
           <p>P · pose &nbsp; V · twist &nbsp; A · twist derivative &nbsp; W · wrench balance &nbsp; E · wrench equivalence &nbsp; τ · torque</p>
-          <p>Fᵢ acts on the child and Rᵢ acts on the parent of joint i. Fₑ is the known load on link 2. Condition on the kinematics and applied load. Keep the three joint inputs as roots while eliminating the other variables. Each assignment records how to compute one output from its parents.</p>
+          <p>At joint i, the wrench Fᵢ acts on the child and the reaction Rᵢ acts on its parent p. The applied wrench Fₑ acts on link 2. Each wrench lists moment first and force second.</p>
         </section>
         <div class="graph-picker">
           <button v-for="(factor, kind) in factors" :key="kind" @click="inspectFactor(kind)">
@@ -498,48 +503,48 @@ onBeforeUnmount(() => {
             <div class="residual equation" v-html="equation('r-' + kind)"></div>
           </button>
         </div>
-        <p>Choose a factor to open its lesson. Each equation gives a residual that vanishes at the solution. Circles are variables and the rectangle is the factor. Subscripts p and i denote parent and child. Rᵢ is the reaction on the parent and Fₑ is the applied wrench.</p>
+        <p>Each diagram shows one factor and its variables. The equation below it gives the residual, which must be zero. Select a diagram to inspect the factor on the arm.</p>
       </template>
       <template #mathematics>
         <template v-if="isPhysics">
           <h3>Two questions, one model</h3>
-          <p>The kinematic inputs q and q̇ and the external wrench are common to both problems. Prescribing q̈ fixes the motion for inverse dynamics. Prescribing τ lets the motion respond to the motor torques for forward dynamics.</p>
+          <p>With joint angles q, rates q̇ and the load fixed, inverse dynamics takes accelerations q̈ as inputs and returns torques τ. Forward dynamics reverses those roles.</p>
           <div class="equation" v-html="equation('choices')"></div>
         </template>
         <template v-else-if="forward">
-          <h3>Elimination changes the equations</h3>
-          <p>Let Aₚ be the parent twist derivative. Xᵢ transports it to link i, Sᵢ is the joint screw and cᵢ is the velocity bracket. The subtree below i contributes an articulated inertia and bias through its reaction on i.</p>
+          <h3>How a joint contributes to its parent’s inertia</h3>
+          <p>The child twist derivative Aᵢ combines the transported parent derivative XᵢAₚ, the velocity bracket cᵢ and the joint term Sᵢq̈ᵢ. After eliminating the downstream links, the wrench Fᵢ depends on Aᵢ through the articulated inertia Iᵢᴬ and bias wrench pᵢᴬ.</p>
           <div class="equation" v-html="equation('aba-motion')"></div>
           <div class="equation" v-html="equation('aba-inertia')"></div>
-          <p>Substitution into the prescribed torque equation exposes the scalar pivot dᵢ. The projection along the screw is the joint inertia felt by the motor.</p>
+          <p>Substitute both expressions into the torque equation τᵢ = SᵢᵀFᵢ. The coefficient of q̈ᵢ is the joint inertia dᵢ. Subtracting the bias torque gives the effective torque τ̃ᵢ.</p>
           <div class="equation" v-html="equation('aba-pivot')"></div>
-          <p>Eliminating joint acceleration forms a Schur complement. Substituting the resulting reaction into the parent balance adds Xᵢᵀ Īᵢ Xᵢ to the parent inertia and Xᵢᵀ p̄ᵢ to its bias. Keeping the torque inputs symbolic makes the bias an affine function of the downstream commands. The purple columns show how each command propagates.</p>
+          <p>Eliminating q̈ᵢ gives the Schur complement Īᵢ. The reaction adds Xᵢᵀ Īᵢ Xᵢ to the parent inertia and Xᵢᵀ p̄ᵢ to its bias. Since p̄ᵢ depends on τᵢ, the parent’s equation now includes that torque. The purple columns track these dependencies.</p>
           <div class="equation" v-html="equation('aba-reduce')"></div>
-          <p>In the matrix, Original shows the equations before substitution. Follow steps applies each row update and permutation in turn. ABA shows the finished upper triangular system. Select a block to inspect its current coefficients.</p>
+          <p>Compare Original with ABA to see the effect of substitution. Follow steps shows each intermediate matrix. Select a block to inspect its coefficients.</p>
         </template>
         <template v-else>
-        <h3>From an equality to an assignment</h3>
-        <p>Consider the torque factor for joint 2. Before elimination it constrains two variables symmetrically. Eliminating τ₂ turns that constraint into a rule for computing τ₂ given F₂. The arrow runs from F₂ to τ₂. We can record the rule before we know either value.</p>
-        <div class="equation" v-html="equation('example')"></div>
-        <p>After substitution, each constraint is linear in the unknowns. The chosen order gives a square, invertible coefficient block for each variable when its turn comes. Isolating it leaves no further constraint on its inputs. The coefficients and offsets depend on kinematics, loads and the robot model. The three joint accelerations enter when we evaluate the assignments.</p>
-        <h3>Why the matrix becomes block upper triangular</h3>
-        <p>In the original system, the rows follow the GTDynamics factors. The columns group accelerations, child wrenches, parent reactions and torques. Each colored tile shows one nonzero block. Tiles have equal display area so the scalar torque columns stay legible. Select one to inspect its actual dimensions, coefficients and right-hand side.</p>
-        <p>Each elimination moves the chosen variable column and its only remaining equation row to the next diagonal position. That column has zeros below the pivot. Entries to the right are the inputs to the new assignment. With all 13 blocks ordered, back-substitution starts in the bottom row at A₀.</p>
-        <div class="equation" v-html="equation('triangular')"></div>
-        <p>Here P permutes constraint rows and Q permutes variable columns. The vector y lists the unknowns in elimination order. The diagonal blocks are invertible. The system becomes block upper triangular by permutation alone. The equations and their solution are unchanged.</p>
+          <h3>From an equality to an assignment</h3>
+          <p>The torque factor relates F₂ and τ₂. Eliminating τ₂ gives a rule for computing it from F₂. The arrow records that dependency before either value is known.</p>
+          <div class="equation" v-html="equation('example')"></div>
+          <h3>Why reordering suffices for this arm</h3>
+          <p>Each variable occurs in just one remaining factor when its turn comes. Its coefficient block is invertible, so we can solve for the variable without changing any other row. Moving that row and column to the next diagonal position leaves zeros below the pivot.</p>
+          <div class="equation" v-html="equation('triangular')"></div>
+          <p>P reorders the equations and Q reorders the unknowns into y. After 13 pivots, the matrix is block upper triangular. Back-substitution starts at the bottom with A₀. Select a tile to see its dimensions, coefficients and right-hand side.</p>
+          <p>In the DAG, each assignment for yⱼ has a constant term cⱼ. The blocks Dⱼ multiply the input accelerations u, and the blocks Cⱼₖ multiply values yₖ computed earlier in back-substitution.</p>
         </template>
         <template v-if="!isPhysics">
         <h3>Independent check with direct QR</h3>
-        <p>The DAG keeps the input columns B separate. For each comparison, the native solver substitutes the same input vector u and uses b − Bu as its right-hand side. The C++ reference stacks each unscaled linear constraint into the original matrix and solves the 63 × 63 system with Eigen’s column-pivoted Householder QR. Eigen chooses its own column pivots. The exporter verifies full rank, checks the linear residual and tests every original GTDynamics equation.</p>
+        <p>The browser keeps the three {{ forward ? 'torques' : 'joint accelerations' }} in u as inputs to the DAG. For each recorded sample, the C++ reference substitutes those inputs and solves the original 63 × 63 system with Eigen’s column-pivoted Householder QR. In the code below, b already includes the correction −Bu.</p>
+        <p>The exporter checks that the matrix has full rank, then verifies the linear residual and every original GTDynamics constraint.</p>
         <pre class="native-steps">const Eigen::ColPivHouseholderQR&lt;gtsam::Matrix&gt; qr(A);
 if (qr.rank() != A.cols()) return 3;
 const gtsam::Vector x = qr.solve(b);</pre>
         </template>
         <details id="implementation" ref="implementation"><summary>C++ source for GTDynamics and GTSAM</summary><pre>{{ source }}</pre></details>
       </template>
-      <p v-if="isPhysics">The same 18 physical factors give two algorithms. Continue with <a :href="appUrl('rnea')" target="_top">RNEA for inverse dynamics</a> or <a :href="appUrl('aba')" target="_top">ABA for forward dynamics</a>.</p>
-      <p v-else-if="phase === 'solved' || applications">For the selected conditions, the largest absolute {{ forward ? 'acceleration' : 'torque' }} difference between the browser DAG and the C++ direct QR solution over {{ frames.length }} samples and three motors is <strong class="max-error">{{ maxError.toExponential(2) }} {{ units }}</strong>. <span v-if="!forward">The traces use a separate vertical scale for each joint.</span> Arrows show direction, with lengths chosen for readability. Playback speed changes the viewing rate only.</p>
-      <p v-else>After back-substitution, <button class="check-link" @click="go(steps.findIndex(s => s.phase === 'solved')); stage.scrollIntoView({block:'center'})">compare the {{ forward ? 'accelerations' : 'torques' }}</button> with the saved C++ direct QR solution at every time sample.</p>
+      <p v-if="isPhysics">Use this graph to <a :href="appUrl('rnea')" target="_top">compute torques with RNEA</a> or <a :href="appUrl('aba')" target="_top">compute accelerations with ABA</a>.</p>
+      <p v-else-if="phase === 'solved' || applications">Across {{ frames.length }} samples and three joints, the largest absolute {{ forward ? 'acceleration' : 'torque' }} difference between the DAG and direct QR is <strong class="max-error">{{ maxError.toExponential(2) }} {{ units }}</strong> for these settings. <span v-if="!forward">Each joint trace has its own vertical scale.</span> Arrow lengths are scaled for visibility. Playback speed only changes the viewing rate.</p>
+      <p v-else>After back-substitution, <button class="check-link" @click="go(steps.findIndex(s => s.phase === 'solved')); stage.scrollIntoView({block:'center'})">compare the {{ forward ? 'accelerations' : 'torques' }}</button> with the direct QR solution at each time sample.</p>
       <div class="samples">
         <button v-for="i in [0,1,60,120,180,240]" :key="i" :aria-label="'Show slice ' + i + ' in demo'" @click="seek(i); stage.scrollIntoView({block:'center'})">{{ frames[i].t.toFixed(3) }} s</button>
       </div>
