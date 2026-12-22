@@ -12,7 +12,7 @@ test('every lesson has a valid equation and a native factor', () => {
   for (const { equation, factor } of [...physics.steps, ...inverse.steps]) {
     assert(html.includes('id="' + equation + '"'));
     assert(factors[factor]);
-    assert(html.includes('id="r-' + factor + '"'));
+    assert(html.includes('id="' + factor + '"'));
   }
 });
 

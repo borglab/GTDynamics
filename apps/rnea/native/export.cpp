@@ -87,7 +87,7 @@ int main(int argc, char** argv) {
     graph.addPrior(load, external, spatial);
     initial.insert(load, external);
     // Substitute q, qdot, qddot or torque, poses, twists and the applied wrench.
-    // The remaining residuals are affine, so linearization at zero is exact.
+    // The remaining constraints are linear in the unknowns.
     auto fixed = initial;
     gtsam::Values zero;
     std::map<gtsam::Key, size_t> offset;
@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
     const auto equations = gtsam::NonlinearEqualityConstraints::FromCostGraph(conditioned);
     if (n != 63 || equations.dim() != n || equations.size() != columns.size()) return 2;
 
-    // Each unscaled residual is A_i x - b_i. Stack those rows in graph order.
+    // Stack A_i x = b_i in graph order. At x = 0 the API returns -b_i and A_i.
     gtsam::Matrix A = gtsam::Matrix::Zero(n, n);
     gtsam::Vector b(n);
     size_t row = 0;
@@ -130,9 +130,9 @@ int main(int argc, char** argv) {
     const auto result = zero.retract(delta);
     auto all = fixed;
     all.insert(result);
-    const auto residual = gtsam::NonlinearEqualityConstraints::FromCostGraph(graph)
-                              .violationVector(all, false);
-    if (!residual.allFinite() || residual.cwiseAbs().maxCoeff() > 1e-9) return 5;
+    const auto violation = gtsam::NonlinearEqualityConstraints::FromCostGraph(graph)
+                               .violationVector(all, false);
+    if (!violation.allFinite() || violation.cwiseAbs().maxCoeff() > 1e-9) return 5;
 
     // One record per sample: solved joint quantities, RHS, then (row-major index, value)
     // pairs for the sparse matrix. Suppress only floating-point roundoff.

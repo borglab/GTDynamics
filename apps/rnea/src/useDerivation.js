@@ -37,8 +37,9 @@ export function useDerivation(lesson, forward, sampleIndex) {
     if (!current.value || !interactive.value) return lesson.value.equation;
     if (forward) return forward.explain(current.value, running.value)[0];
     const { kind, i } = current.value.factor;
-    return { balance: i === 3 ? 'distal' : 'incoming', equivalence: 'reaction',
-      prior: 'base', torque: 'torque', acceleration: 'acceleration' }[kind];
+    if (kind === 'balance') return i === 3 ? 'distal' : 'incoming';
+    if (kind === 'torque') return 'assign-torque';
+    return kind === 'prior' ? 'base' : kind;
   });
   const explanation = computed(() => {
     if (!current.value || !interactive.value) return lesson.value.text;

@@ -417,7 +417,7 @@ onBeforeUnmount(() => {
             <template v-else>
               <p>{{ factors[kind].text }}</p>
               <Factor :kind="kind" :link="link" />
-              <div class="residual equation" v-html="equation('r-' + kind)"></div>
+              <div class="constraint equation" v-html="equation(kind)"></div>
             </template>
             <div class="values">
               <template v-if="phase === 'solved' || (showFactors && applications)">
@@ -490,7 +490,7 @@ onBeforeUnmount(() => {
       <template #graph>
         <section class="full-graph" ref="fullGraph">
           <h3>Factor graph at the selected time</h3>
-          <p>Of the 31 factors, the nine blue squares constrain motion and the nine amber squares constrain forces and moments. The 13 gray squares specify the base state, joint angles, rates, {{ forward ? 'torques' : 'accelerations' }} and external load. Select a labeled square to inspect its residual.</p>
+          <p>Of the 31 factors, the nine blue squares constrain motion and the nine amber squares constrain forces and moments. The 13 gray squares specify the base state, joint angles, rates, {{ forward ? 'torques' : 'accelerations' }} and external load. Select a labeled square to inspect its equation.</p>
           <div class="scroll-graph">
             <ChainGraph :forward="!!forward" view="full" :kind="kind" :link="link" @inspect="inspectNode" />
           </div>
@@ -500,10 +500,10 @@ onBeforeUnmount(() => {
         <div class="graph-picker">
           <button v-for="(factor, kind) in factors" :key="kind" @click="inspectFactor(kind)">
             <Factor :kind="kind" />
-            <div class="residual equation" v-html="equation('r-' + kind)"></div>
+            <div class="constraint equation" v-html="equation(kind)"></div>
           </button>
         </div>
-        <p>The equation below each factor gives its residual as a function of the adjacent variables. Select a diagram to inspect the corresponding constraint on the arm.</p>
+        <p>Each factor constrains the variables in the adjacent circles. The equality leaves open which variable to solve for. Select a diagram to inspect the constraint on the arm.</p>
       </template>
       <template #mathematics>
         <template v-if="isPhysics">
@@ -524,7 +524,7 @@ onBeforeUnmount(() => {
         </template>
         <template v-else>
           <h3>Elimination of the shoulder torque</h3>
-          <p>Only the torque factor contains τ₂, so we can solve its equation for τ₂ in terms of F₂. The arrow records this dependency before either value is known.</p>
+          <p>The torque factor constrains F₂ and τ₂. Since τ₂ occurs in no other equation after conditioning, we eliminate it first at this joint. The arrow records how to compute τ₂ once F₂ is known.</p>
           <div class="equation" v-html="equation('example')"></div>
           <h3>Block triangular structure of the RNEA system</h3>
           <p>Each variable occurs in just one remaining factor when its turn comes. Its coefficient block is invertible, so we can solve for the variable without changing any other row. Moving that row and column to the next diagonal position leaves zeros below the pivot.</p>
@@ -535,7 +535,7 @@ onBeforeUnmount(() => {
         <template v-if="!isPhysics">
         <h3>Independent check with direct QR</h3>
         <p>The browser keeps the three {{ forward ? 'torques' : 'joint accelerations' }} in u as inputs to the DAG. For each recorded sample, the C++ reference substitutes those inputs and solves the original 63 × 63 system with Eigen’s column-pivoted Householder QR. In the code below, b already includes the correction −Bu.</p>
-        <p>The exporter checks that the matrix has full rank, then verifies the linear residual and every original GTDynamics constraint.</p>
+        <p>The exporter checks that the matrix has full rank and that the solution satisfies both the linear system and all 31 original GTDynamics constraints to numerical precision.</p>
         <pre class="native-steps">const Eigen::ColPivHouseholderQR&lt;gtsam::Matrix&gt; qr(A);
 if (qr.rank() != A.cols()) return 3;
 const gtsam::Vector x = qr.solve(b);</pre>

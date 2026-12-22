@@ -182,15 +182,15 @@ pre { overflow: auto; font-size: 13px; line-height: 1.6; }
   .settings select { padding: 8px; }
   .progress button { min-width: 2px; }
 }
-.residual.equation { font-size: 16px; margin: 0; padding: 0 0 12px; }
-.graph-picker .residual { padding: 6px; }
+.constraint.equation { font-size: 16px; margin: 0; padding: 0 0 12px; }
+.graph-picker .constraint { padding: 6px; }
 .lesson-body:has(.factor) .factor { margin-block: 9px; }
 @media (max-height: 810px) and (min-width: 901px) {
   .lesson-body:has(.factor) .values { padding-top: 5px; }
   .lesson-body:has(.factor) th, .lesson-body:has(.factor) td { padding-block: 4px; }
   .lesson-body:has(.factor) .factor svg { max-width: 235px; }
   .lesson-body:has(.factor) .factor code { margin-top: 3px; }
-  .lesson-body:has(.factor) .residual { font-size: 15px; padding-bottom: 8px; }
+  .lesson-body:has(.factor) .constraint { font-size: 15px; padding-bottom: 8px; }
 }
 .visuals { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.08fr 1fr; }
 .graph-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #101a25; border-left: 1px solid var(--border); padding: 18px 14px 14px; }

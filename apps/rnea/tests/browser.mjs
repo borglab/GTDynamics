@@ -34,6 +34,12 @@ try {
   await time.fill('70');
   let steps = physics.steps;
   async function visitLessons() {
+    const constraints = app.locator('.graph-picker .constraint');
+    assert.equal(await constraints.count(), 6);
+    for (const constraint of await constraints.all()) {
+      // MathJax represents the equality sign by its Unicode code point.
+      assert.equal(await constraint.locator('path[data-c="3D"]').count(), 1);
+    }
     for (let i = 0; i < steps.length; i++) {
       await app.getByLabel('Jump to step').selectOption(String(i));
       assert.equal(await app.locator('.lesson h2').textContent(), steps[i].title);
@@ -52,6 +58,7 @@ try {
       if (steps[i].phase) continue;
       await app.getByRole('button', { name: 'GTDynamics factors' }).click();
       assert(await app.locator('.lesson .factor svg').isVisible());
+      assert(await app.locator('.lesson .constraint svg').isVisible());
       assert.equal(await app.locator('.lesson .values tbody tr').count(), 3);
       await app.getByRole('button', { name: 'Theory', exact: true }).click();
       assert.equal(await time.inputValue(), '70');

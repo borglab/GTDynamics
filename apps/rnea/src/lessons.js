@@ -7,11 +7,11 @@ function step(title, text, equation, factor, view, link = 2) {
 
 const sections = [
   [
-    { ...step('The arm’s factor graph', 'The arm has six physical constraints per joint. Each square represents a constraint whose residual must vanish, and the adjacent circles identify its variables. Select a square to inspect the equation.', 'physics', 'balance', 'path', 0), phase: 'physics' },
+    { ...step('The arm’s factor graph', 'Each factor (square) imposes an equality on the variables connected to it (circles). For example, the torque factor requires the projection of the joint wrench Fᵢ onto the screw Sᵢ to equal the motor torque τᵢ.', 'torque', 'torque', 'path', 0), phase: 'physics' },
     { ...step('Prescribed joint variables', 'For given angles q, rates q̇ and load, prescribing the accelerations q̈ determines the motor torques τ. The gray squares show these prescribed values. In forward dynamics we prescribe τ instead of q̈.', 'choices', 'torque', 'path', 0), phase: 'model' },
     step('Link coordinates', 'We attach a frame to each link at its center of mass (COM). The pose Tᵢ maps a point to world coordinates by rotating it with ℛᵢ and adding the COM position cᵢ.', 'frame', 'pose', 'frame'),
     step('The joint screw', 'Let rᵢ point from the hinge to the COM. For a unit rotation rate about the axis zᵢ, the COM velocity is zᵢ × rᵢ. These angular and linear velocities form the screw Sᵢ.', 'screw', 'pose', 'screw'),
-    step('The pose constraint', 'The transform Mᵢ gives the child pose relative to its parent at zero joint angle. Composing Mᵢ with the rotation about Sᵢ gives the relative pose that the factor requires at angle qᵢ.', 'poe', 'pose', 'frames'),
+    step('The pose constraint', 'The transform Mᵢ gives the child pose relative to its parent at zero joint angle. Composing Mᵢ with the rotation about Sᵢ gives the relative pose that the factor requires at angle qᵢ.', 'pose', 'pose', 'frames'),
     step('The twist transform', 'The parent and child twists refer to different points and axes. The transform Xᵢ expresses the parent’s motion at the child COM in child coordinates, so the two contributions can be added.', 'adjoint', 'twist', 'frames'),
   ],
   [
@@ -57,26 +57,26 @@ export const inverse = tutorial(chapters.slice(3), sections.slice(3));
 export const factors = {
   pose: {
     name: 'PoseFactor', call: 'kin.graph(slice, robot)', keys: ['Tₚ', 'qᵢ', 'Tᵢ'],
-    text: 'The six components of the residual measure the pose error between Tᵢ and the child pose predicted by Tₚ and qᵢ.',
+    text: 'The child pose Tᵢ must equal the parent pose Tₚ composed with the relative transform at joint angle qᵢ. The home transform Mᵢ and joint screw Sᵢ are fixed by the arm geometry.',
   },
   twist: {
     name: 'TwistFactor', call: 'kin.twistObjectives(slice, robot)', keys: ['Vₚ', 'qᵢ', 'q̇ᵢ', 'Vᵢ'],
-    text: 'The residual compares Vᵢ with the sum of the parent and joint twists in child coordinates. The joint angle determines the transform Xᵢ.',
+    text: 'The child twist Vᵢ equals the sum of the parent and joint twists in child coordinates. The joint angle determines the transform Xᵢ.',
   },
   acceleration: {
     name: 'TwistAccelFactor', call: 'dyn.aFactors(slice, robot)', keys: ['Aₚ', 'qᵢ', 'q̇ᵢ', 'q̈ᵢ', 'Vᵢ', 'Aᵢ'],
-    text: 'The residual compares Aᵢ with the derivative of the twist predicted by the joint model. A separate constraint fixes the base derivative A₀ at zero.',
+    text: 'Differentiating the twist constraint relates Aᵢ to the parent twist derivative Aₚ and the joint acceleration q̈ᵢ. The bracket accounts for the moving frame.',
   },
   balance: {
     name: 'WrenchFactor', call: 'dyn.wrenchBalanceFactors(slice, robot, loads)', keys: ['Tᵢ', 'Vᵢ', 'Aᵢ', 'Fᵢ', 'Rᵢ₊₁', 'Fₑ'],
-    text: 'The residual is the net wrench on the link minus the inertial wrench Dᵢ. The applied load enters only the balance for link 2, and the child reaction is absent at the tip.',
+    text: 'The wrenches acting on the link must sum to the inertial wrench Dᵢ. Only link 2 has an applied load Fₑ, and the tip has no child reaction.',
   },
   equivalence: {
     name: 'WrenchEquivalenceFactor', call: 'mech.wrenchEquivalenceFactors(slice, robot)', keys: ['Rᵢ', 'qᵢ', 'Fᵢ'],
-    text: 'The joint angle determines how to transform Fᵢ to the parent frame. Adding the reaction Rᵢ in that frame gives the residual.',
+    text: 'The reaction Rᵢ is equal and opposite to the child wrench Fᵢ once both are expressed at the parent’s center of mass in parent coordinates.',
   },
   torque: {
     name: 'TorqueFactor', call: 'mech.torqueFactors(slice, robot)', keys: ['Fᵢ', 'τᵢ'],
-    text: 'The residual compares the moment about the hinge with the motor torque. Since we neglect rotor inertia, the factor depends only on Fᵢ and τᵢ.',
+    text: 'Since we neglect rotor inertia, the motor torque τᵢ equals the moment of Fᵢ about the hinge axis. The joint screw Sᵢ is fixed in the child frame.',
   },
 };
