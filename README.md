@@ -17,8 +17,9 @@ GTDynamics is a library that allows the user to express the full kinodynamics co
 * [gtwrap](https://github.com/borglab/wrap)
 * [sdformat15](https://github.com/osrf/sdformat)
 
-Build GTSAM from its [develop branch](https://github.com/borglab/gtsam/tree/develop),
-which includes the QP APIs required by CMC. CI builds against `develop` as well.
+Build GTSAM from the [revision used by CI](.github/gtsam-revision.txt)
+on its [develop branch](https://github.com/borglab/gtsam/tree/develop).
+This revision includes the QP APIs required by CMC.
 For a local GTSAM build, configure GTDynamics with
 `-DGTSAM_DIR=/path/to/gtsam/build`.
 
