@@ -67,14 +67,29 @@ export function eliminate(sampleIndex, count = order.length) {
       target.keys = Object.keys(next.blocks);
     }
   }
-  return { ...graph, factors: [...remaining.values()], dag, rows };
+  // Elimination puts each assignment before its parents. Trace the requested
+  // accelerations back to their inputs, then evaluate only those dependencies.
+  const evaluation = [];
+  if (!remaining.size) {
+    const required = new Set(['a1', 'a2', 'a3', 'A1', 'A2', 'A3']);
+    for (const assignment of dag) {
+      if (required.has(assignment.key)) {
+        evaluation.push(assignment);
+        for (const parent of assignment.parents) required.add(parent);
+      } else {
+        graph.nodes[assignment.key].skipped = true;
+      }
+    }
+    evaluation.reverse();
+  }
+  return { ...graph, factors: [...remaining.values()], dag, rows, evaluation };
 }
 
-export function evaluate(plan, state, options, count = order.length) {
+export function evaluate(plan, state, options, count = plan.evaluation.length) {
   if (plan.factors.length || plan.dag.length !== order.length) throw Error('Incomplete ABA DAG');
   const raw = Object.fromEntries(inputs.map((k,j) => [k, [state.tau[j]]]));
   const values = {};
-  for (const {key, parents, row, d} of plan.dag.slice().reverse().slice(0, count)) {
+  for (const {key, parents, row, d} of plan.evaluation.slice(0, count)) {
     const x = row.b.slice();
     for (const parent of parents) {
       if (!raw[parent]) throw Error('Missing input ' + parent);

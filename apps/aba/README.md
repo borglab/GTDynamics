@@ -22,7 +22,9 @@ Step 6 repeats the [block elimination](src/elimination.js) from tip to base.
 The matrix shows the actual row updates. Step 7 displays the complete DAG
 before evaluation. Hover over a purple root to trace its direct dependencies.
 
-Step 8 evaluates all 13 assignments in reverse order. Edit any motor torque
+Step 8 skips the three incoming wrenches Fᵢ and the three reactions Rᵢ.
+They have no outgoing arrows in the completed DAG. The seven remaining
+assignments give the base, joint and link accelerations. Edit any motor torque
 to reuse the DAG at the same time sample. **Restore** returns to the preset.
 Changing the sample, changing Drive or leaving this lesson clears the edits.
 

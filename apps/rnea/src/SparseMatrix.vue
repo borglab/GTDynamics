@@ -92,7 +92,8 @@ function open(block) {
         <text x="15" y="22">{{ label(col) }}</text>
       </g>
       <g v-for="b in blocks" :key="b.id" class="moving block" role="button" tabindex="0"
-        :class="{root: plan.nodes[b.col].input, pivot: b.col === byRow[b.row].key, active: b.row === active, done: values?.[byRow[b.row].key] !== undefined}"
+        :class="{skipped: mode !== 'original' && plan.nodes[byRow[b.row].key].skipped,
+          root: plan.nodes[b.col].input, pivot: b.col === byRow[b.row].key, active: b.row === active, done: values?.[byRow[b.row].key] !== undefined}"
         :style="pos(coord(positions.columns, b.col), coord(positions.rows, b.row))"
         :aria-label="rowName(b.row) + ' × ' + label(b.col)"
         @mouseenter="inspect(b)" @focus="inspect(b)" @blur="inspect(null)" @click="open(b)"
@@ -141,9 +142,10 @@ svg { width: 100%; min-height: 0; flex: 1; }
 .moving { transition: transform .42s cubic-bezier(.3,.75,.25,1); }
 text { fill: #c9d9e8; font: 18px Georgia,serif; text-anchor: middle; }
 .root text { fill: #d0afff; }
-.block.root { color: #debeff; opacity: .45; }
-.block.root.active { opacity: .75; }
-.block.root:hover, .block.root:focus-visible { opacity: 1; }
+.block.root { color: #debeff; }
+.block:is(.root, .skipped) { opacity: .45; }
+.block:is(.root, .skipped).active { opacity: .75; }
+.block:is(.root, .skipped):is(:hover, :focus-visible) { opacity: 1; }
 .block.root .tile { fill: #3e2a57; stroke: #af8ad4; }
 .active text { fill: #ffc47f; font-weight: bold; }
 .block { cursor: pointer; outline: none; color: #83bdff; }

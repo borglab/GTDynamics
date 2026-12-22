@@ -24,10 +24,10 @@ export const lessons = tutorial(['Conditioning', 'Articulated inertia', 'Elimina
   ],
   [
     step('build', 'Eliminate from tip to base', 'At each joint eliminate F, A, q̈ and R in that order. Each pivot gives an assignment. Substitute it into the remaining rows. The torque columns stay last because the motors supply those values when we run the DAG.', 'aba-order', 'balance'),
-    step('ready', 'The complete forward DAG', 'The purple roots are motor commands. Follow the dashed arrows from τ₃ to see how the elbow affects the other joints. The 13 assignments are ready. No command has been substituted and no joint acceleration has been evaluated.', 'aba-rule'),
+    step('ready', 'The complete forward DAG', 'The purple roots are motor commands. Follow the dashed arrows from τ₃ to see how the elbow affects the other joints. All 13 assignments are ready. The dimmed wrenches Fᵢ and Rᵢ have no outgoing arrows. We can skip all six during evaluation.', 'aba-rule'),
   ],
   [
-    step('run', 'Back-substitute toward the tip', 'Supply the three torques and start at the fixed base. Evaluate each reaction, joint acceleration, link acceleration and incoming wrench in turn. Toggle Drive to reuse the same DAG with different commands.', 'aba-evaluate'),
+    step('run', 'Back-substitute toward the tip', 'Supply the three torques and start at the fixed base. At each joint, compute the joint acceleration and then the link acceleration. These seven assignments give all the accelerations. Toggle Drive to reuse the same DAG with different commands.', 'aba-evaluate'),
     step('solved', 'Check the accelerations', 'Compare the DAG against direct QR. With Drive and Gravity on and no load, ABA recovers the prescribed RNEA accelerations. Change one input to explore the instantaneous response at the same angles and rates.', 'aba-system'),
   ],
 ]);
@@ -38,18 +38,16 @@ export function explain({ key, factor }, running) {
     ? 'The base is fixed. Its zero acceleration starts back-substitution.'
     : 'The last remaining equation fixes the base. All inward inertia and bias updates are complete. The DAG is ready to evaluate.'];
   switch (key[0]) {
-    case 'F': return ['aba-inertia', running
-      ? 'Apply the stored articulated inertia and bias to link ' + i + '’s acceleration to recover its incoming wrench.'
-      : 'Isolate the incoming wrench at link ' + i + '. Substitute this balance into the torque and action–reaction rows. ' + (i === 3 ? 'Here the articulated inertia is just the forearm inertia.' : 'The balance already includes the downstream articulated inertia.')];
+    case 'F': return ['aba-inertia',
+      'Isolate the incoming wrench at link ' + i + '. Substitute this balance into the torque and action–reaction rows. ' + (i === 3 ? 'Here the articulated inertia is just the forearm inertia.' : 'The balance already includes the downstream articulated inertia.')];
     case 'A': return ['aba-motion', running
       ? 'Combine the motion inherited from link ' + p + ', the velocity bracket and the joint acceleration to recover the twist derivative of link ' + i + '.'
       : 'Substitute the acceleration constraint into the torque and reaction rows. The torque row now contains the scalar pivot d = Sᵀ Iᴬ S. Select the new diagonal candidate in the matrix to inspect it.'];
     case 'a': return ['aba-rule', running
       ? 'Use the stored joint equation and the known parent acceleration to obtain the acceleration of joint ' + i + '.'
       : 'Divide the torque equation by the joint inertia d. Keep the parent acceleration and torque inputs as dependencies. Substituting this assignment into the reaction removes one direction of inertia.'];
-    case 'R': return ['aba-reduce', running
-      ? 'The reduced reaction equation already accounts for joint ' + i + '’s motion. Evaluate it from the parent acceleration and motor commands.'
-      : i === 1 ? 'Keep the base reaction as an output. There is no parent balance to update above the fixed base.'
+    case 'R': return ['aba-reduce', i === 1
+      ? 'Record the base reaction. There is no parent balance to update above the fixed base.'
       : 'Substitute the reaction into the balance of link ' + p + '. The updated inertia and bias replace the entire distal subtree in that equation.'];
   }
 }

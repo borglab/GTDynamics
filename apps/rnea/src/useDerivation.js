@@ -8,7 +8,6 @@ export function useDerivation(lesson, forward, sampleIndex) {
   const running = computed(() => phase.value === 'run');
   const interactive = computed(() => running.value || phase.value === 'build');
   const cursor = ref(0), auto = ref(false);
-  const sequence = computed(() => running.value ? order.slice().reverse() : order);
   const plan = computed(() => {
     switch (phase.value) {
       case 'conditioned': return eliminate(0);
@@ -19,6 +18,10 @@ export function useDerivation(lesson, forward, sampleIndex) {
       case 'ready': case 'run': case 'solved': return eliminate();
       default: return null;
     }
+  });
+  const sequence = computed(() => {
+    if (!running.value) return order;
+    return forward ? plan.value.evaluation.map(a => a.key) : order.slice().reverse();
   });
   const current = computed(() => {
     if (['inertia','pivot','transfer'].includes(phase.value)) return plan.value.dag.at(-1);
@@ -67,13 +70,13 @@ export function useDerivation(lesson, forward, sampleIndex) {
     cursor.value = n;
   }
   function playSteps() {
-    if (cursor.value === order.length) cursor.value = 0;
+    if (cursor.value === sequence.value.length) cursor.value = 0;
     auto.value = !auto.value;
   }
   watch(auto, on => {
     clearInterval(timer);
     if (on) timer = setInterval(() => {
-      if (++cursor.value === order.length) auto.value = false;
+      if (++cursor.value === sequence.value.length) auto.value = false;
     }, 1300);
   });
   watch(lesson, () => seekStep(0));

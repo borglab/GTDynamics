@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { typesetMath } from '../../shared/paper/mathPlugin.mjs';
 import { cases, rnea } from '../../rnea/src/dynamics.js';
+import { eliminate as inversePlan, evaluate as inverseEvaluate } from '../../rnea/src/elimination.js';
 import { factors } from '../../rnea/src/lessons.js';
 import frames from '../../rnea/src/motion.json' with { type: 'json' };
 import drive from '../../rnea/src/torques.json' with { type: 'json' };
@@ -50,12 +51,17 @@ test('each step eliminates a block while preserving the three free roots', () =>
       if (j < n) assert(sorted.rows.indexOf(block.row) <= j);
     }
     if (n < order.length) assert.throws(() => evaluate(prefix, state, cases[0]), /Incomplete/);
+  }
+  const expected = ['A0', 'a1', 'A1', 'a2', 'A2', 'a3', 'A3'];
+  assert.deepEqual(plan.evaluation.map(a => a.key), expected);
+  for (let n = 0; n <= expected.length; ++n) {
     const { values } = evaluate(plan, state, cases[0], n);
-    assert.deepEqual(Object.keys(values), order.slice().reverse().slice(0,n));
+    assert.deepEqual(Object.keys(values), expected.slice(0, n));
   }
 });
 
 test('reuse each DAG with driven, zero and arbitrary torques, checking QR and inverse dynamics', () => {
+  const inverse = inversePlan();
   let worst = 0, worstResidual = 0;
   const read = (v,i) => Array.isArray(v) ? v[i % v.length] : v;
   assert.equal(reference.length, 2 * cases.length * frames.length);
@@ -66,7 +72,12 @@ test('reuse each DAG with driven, zero and arbitrary torques, checking QR and in
       assert(plan.dag.filter(a => a.key.startsWith('a')).every(a => a.d > 0));
       for (const [mode, tau] of [drive[frame], [0,0,0], [1.25,-3.5,0.7]].entries()) {
         const { a, values } = evaluate(plan, { q, v, tau }, options);
-        // Check all spatial outputs as well as the joint accelerations.
+        // Supply the skipped wrenches independently for the full residual check.
+        const recovered = inverseEvaluate(inverse, { q, v, a }, options).values;
+        for (const k of ['F1','F2','F3','R1','R2','R3']) {
+          assert(!(k in values));
+          values[k] = recovered[k];
+        }
         const x = allColumns.flatMap(k => {
           if (inputs.includes(k)) return tau[inputs.indexOf(k)];
           return Array.isArray(values[k]) ? values[k].flatMap(v => v.toArray()) : values[k];

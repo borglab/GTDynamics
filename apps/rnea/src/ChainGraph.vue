@@ -48,7 +48,7 @@ const name = computed(() => {
   if (props.phase === 'physics') return '18 physical factors';
   if (props.phase === 'model') return '18 physical + 13 prescribed';
   if (props.phase === 'known') return '15 fixed · 3 inputs · 13 unknown';
-  if (props.plan) return props.values ? Object.keys(props.values).length + ' / 13 evaluated'
+  if (props.plan) return props.values ? Object.keys(props.values).length + ' / ' + (props.plan.evaluation ?? props.plan.dag).length + ' evaluated'
     : graph.value.factors.length + ' constraints · ' + graph.value.dag.length + ' assignments';
   return factors[props.kind].name;
 });
@@ -65,7 +65,7 @@ const name = computed(() => {
       </defs>
       <g v-for="c in graph.dag" :key="c.key" class="assignment" :class="{muted: !dependsOnRoot(c)}">
         <path v-for="parent in c.parents" :key="parent" :d="arrow(parent, c.key)"
-          :class="[tone(c.key), {command: graph.nodes[parent].input, traced: parent === rootFocus, muted: rootFocus && parent !== rootFocus}]" :marker-end="'url(#' + arrowId + tone(c.key) + ')'" />
+          :class="[tone(c.key), {command: graph.nodes[parent].input, skipped: graph.nodes[c.key].skipped, traced: parent === rootFocus, muted: rootFocus && parent !== rootFocus}]" :marker-end="'url(#' + arrowId + tone(c.key) + ')'" />
       </g>
       <g v-for="f in graph.factors" :key="'edges-' + f.id" :class="{lit: active(f)}">
         <path v-for="key in f.keys" :key="key" :d="edge(f, graph.nodes[key], tall)" />
@@ -74,7 +74,7 @@ const name = computed(() => {
         @mouseenter="n.input && (rootFocus = n.key)" @mouseleave="rootFocus = null"
         @focus="rootFocus = n.key" @blur="rootFocus = null"
         :class="{lit: selected.has(n.key), known: phase === 'known' && given.has(n.key),
-          root: n.input || (phase === 'known' && input(n.key)),
+          skipped: n.skipped, root: n.input || (phase === 'known' && input(n.key)),
           related: rootFocus && (n.key === rootFocus || graph.dag?.some(c => c.key === n.key && dependsOnRoot(c))),
           evaluated: values?.[n.key] !== undefined, current: focusKey === n.key, parent: parents.includes(n.key)}">
         <circle :cx="n.x" :cy="n.y" :r="tall ? 31 : view === 'full' ? 19 : 16" />
@@ -124,9 +124,11 @@ text { text-anchor: middle; fill: #deeaf6; font: 16px Georgia, serif; pointer-ev
 .compact.full .factor-node text { font-size: 17px; }
 .known circle { stroke: #8ccbff; fill: #255784; stroke-width: 3; }
 .root circle { stroke: #c9a6ff; fill: #46316b; stroke-width: 3; }
-.assignment .command { stroke-dasharray: 5 3; opacity: .32; }
+.skipped, .assignment .command { opacity: .32; }
+.skipped.related, .skipped.current { opacity: 1; }
+.assignment .command { stroke-dasharray: 5 3; }
 .assignment .command.idle { stroke: #be99fc; }
-.assignment .command.active { opacity: .75; }
+.assignment .command.active, .assignment .skipped.active { opacity: .75; }
 .assignment .command.traced { opacity: 1; }
 .assignment path { stroke-width: 2; }
 path.idle { stroke: #9eaec2; }

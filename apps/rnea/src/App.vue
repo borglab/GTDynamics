@@ -4,7 +4,7 @@ import AppAbstract from '../../shared/paper/AppAbstract.vue';
 import AppPaper from '../../shared/paper/AppPaper.vue';
 import { cases, decompose, intervals, period, kinematics, rnea } from './dynamics.js';
 import { physics, inverse, factors } from './lessons.js';
-import { evaluate, eliminate, order as inverseOrder } from './elimination.js';
+import { evaluate, eliminate } from './elimination.js';
 import { useDerivation } from './useDerivation.js';
 import { createScene } from './scene.js';
 import Factor from './Factor.vue';
@@ -19,7 +19,6 @@ const SparseMatrix = defineAsyncComponent(() => import('./SparseMatrix.vue'));
 const { app, forward } = defineProps({ app: String, forward: Object });
 const isPhysics = app === 'arm-physics';
 const { chapters, sections, steps } = isPhysics ? physics : forward?.lessons ?? inverse;
-const order = forward?.order ?? inverseOrder;
 const tutorials = { 'arm-physics': 'Arm Physics', rnea: 'RNEA', aba: 'ABA' };
 const appUrl = id => window.top === window.self ? '../' + id + '/' : '../#' + id;
 const equations = new DOMParser().parseFromString(math, 'text/html');
@@ -101,7 +100,7 @@ const state = computed(() => {
 const result = computed(() => {
   if (running.value || phase.value === 'solved') {
     const solve = forward?.evaluate ?? evaluate;
-    return solve(plan.value, state.value, options.value, running.value ? cursor.value : order.length);
+    return solve(plan.value, state.value, options.value, running.value ? cursor.value : undefined);
   }
   if (!applications.value) return kinematics(state.value, options.value);
   return rnea(state.value, options.value);
@@ -116,7 +115,7 @@ const graphTitle = computed(() => {
 });
 const nextLabel = computed(() => {
   if (index.value === steps.length - 1) return 'Restart ↺';
-  if (interactive.value && cursor.value < order.length)
+  if (interactive.value && cursor.value < sequence.value.length)
     return progressLabel.value + ' ' + label(sequence.value[cursor.value]) + ' →';
   return phase.value === 'ready' ? 'Evaluate DAG →' : 'Next step  →';
 });
@@ -173,7 +172,7 @@ function go(next) {
 }
 function advance(delta) {
   const n = cursor.value + delta;
-  if (interactive.value && n >= 0 && n <= order.length) {
+  if (interactive.value && n >= 0 && n <= sequence.value.length) {
     showFactors.value = false;
     selected.value = null;
     seekStep(n);
@@ -375,9 +374,9 @@ onBeforeUnmount(() => {
         <section class="lesson">
           <div v-if="interactive && !selected" class="sequence">
             <div class="sequence-head">
-              <span>{{ running ? 'Back-substitution' : 'Elimination order' }} · {{ cursor }}/13</span>
+              <span>{{ running ? 'Back-substitution' : 'Elimination order' }} · {{ cursor }}/{{ sequence.length }}</span>
               <button @click="seekStep(0)" :disabled="!cursor && !auto">Reset</button>
-              <button class="animate" @click="playSteps">{{ auto ? 'Pause' : cursor === 13 ? 'Replay' : '▶ Play steps' }}</button>
+              <button class="animate" @click="playSteps">{{ auto ? 'Pause' : cursor === sequence.length ? 'Replay' : '▶ Play steps' }}</button>
             </div>
             <div class="order">
               <button v-for="(key, j) in sequence" :key="key" :aria-label="progressLabel + ' ' + label(key)"
@@ -430,7 +429,7 @@ onBeforeUnmount(() => {
                   <span>{{ current.key.startsWith('A') ? 'Linear · m/s²' : 'Force · N' }}</span><code>{{ spatial[1] }}</code>
                 </div>
                 <div v-else-if="forward && current?.key.startsWith('a')" class="dag-note">Joint inertia d = {{ current.d.toFixed(5) }} kg·m²</div>
-                <div v-else-if="phase === 'ready'" class="dag-note">13 assignments · 0 evaluated</div>
+                <div v-else-if="phase === 'ready'" class="dag-note">{{ plan.dag.length }} assignments · 0 evaluated</div>
                 <div v-else-if="phase === 'conditioned'" class="dag-note">4 twist derivatives · 6 wrenches · {{ forward ? '3 joint accelerations' : '3 torques' }}</div>
                 <div v-else-if="!running" class="dag-note">Each arrow points from an input to its dependent variable.</div>
                 <div class="torques">

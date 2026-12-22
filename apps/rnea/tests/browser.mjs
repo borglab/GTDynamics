@@ -167,11 +167,14 @@ try {
   assert.equal(await matrix.locator('.pivot').count(), 13);
   assert(await graph.locator('.command').count() > 3);
   assert.match(await app.locator('.dag-note').innerText(), /0 evaluated/);
+  assert.equal(await graph.locator('g.skipped').count(), 6);
+  assert.equal(await matrix.locator('.pivot.skipped').count(), 6);
   await jump('run');
-  for (let n = 1; n <= 13; ++n) {
+  assert.equal(await app.locator('.order button').count(), 7);
+  for (let n = 1; n <= 7; ++n) {
     await app.locator('.order button').nth(n-1).click();
     assert.equal(await graph.locator('.evaluated').count(), n);
-    assert.equal((await outputs.allTextContents()).filter(t => t !== '—').length, Math.floor((n+1)/4));
+    assert.equal((await outputs.allTextContents()).filter(t => t !== '—').length, Math.floor(n/2));
   }
   const driven = await outputs.allTextContents();
   await graph.locator('g.root').last().hover();
@@ -181,8 +184,12 @@ try {
   await app.getByLabel('Drive').uncheck();
   assert.equal(await app.getByLabel('Input τ₃').inputValue(), '0');
   assert.notDeepEqual(await outputs.allTextContents(), driven);
-  assert.equal(await graph.locator('.evaluated').count(), 13);
-  await jump('solved');
+  assert.equal(await graph.locator('.evaluated').count(), 7);
+  assert.equal(await graph.locator('.skipped.evaluated').count(), 0);
+  assert.match(await graph.locator('.factor-name').innerText(), /7 \/ 7 evaluated/);
+  await app.locator('footer .next').click();
+  assert.equal(await graph.locator('.evaluated').count(), 7);
+  assert.equal(await matrix.locator('.pivot.done').count(), 7);
   for (const drive of [false,true]) for (const gravity of [false,true]) for (const load of [false,true]) {
     await app.getByLabel('Drive').setChecked(drive);
     await app.getByLabel('Gravity').setChecked(gravity);

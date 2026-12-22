@@ -245,7 +245,6 @@ export function createScene(container, labels, colors) {
         break;
       case 'reaction': {
         const child = bodies[lesson.reactionJoint ?? 2];
-        // ABA recovers the parent reaction before the child wrench.
         const reaction = result.values?.['R' + (target + 1)];
         if (reaction) {
           const parent = bodies[target - 1];
