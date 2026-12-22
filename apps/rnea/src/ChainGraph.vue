@@ -65,7 +65,7 @@ const name = computed(() => {
       </defs>
       <g v-for="c in graph.dag" :key="c.key" class="assignment" :class="{muted: !dependsOnRoot(c)}">
         <path v-for="parent in c.parents" :key="parent" :d="arrow(parent, c.key)"
-          :class="[tone(c.key), {command: graph.nodes[parent].input, muted: rootFocus && parent !== rootFocus}]" :marker-end="'url(#' + arrowId + tone(c.key) + ')'" />
+          :class="[tone(c.key), {command: graph.nodes[parent].input, traced: parent === rootFocus, muted: rootFocus && parent !== rootFocus}]" :marker-end="'url(#' + arrowId + tone(c.key) + ')'" />
       </g>
       <g v-for="f in graph.factors" :key="'edges-' + f.id" :class="{lit: active(f)}">
         <path v-for="key in f.keys" :key="key" :d="edge(f, graph.nodes[key], tall)" />
@@ -124,8 +124,10 @@ text { text-anchor: middle; fill: #deeaf6; font: 16px Georgia, serif; pointer-ev
 .compact.full .factor-node text { font-size: 17px; }
 .known circle { stroke: #8ccbff; fill: #255784; stroke-width: 3; }
 .root circle { stroke: #c9a6ff; fill: #46316b; stroke-width: 3; }
-.assignment .command { stroke-dasharray: 5 3; }
-.assignment .command.idle { stroke: #be99fc; opacity: .72; }
+.assignment .command { stroke-dasharray: 5 3; opacity: .32; }
+.assignment .command.idle { stroke: #be99fc; }
+.assignment .command.active { opacity: .75; }
+.assignment .command.traced { opacity: 1; }
 .assignment path { stroke-width: 2; }
 path.idle { stroke: #9eaec2; }
 polygon.idle { fill: #9eaec2; }

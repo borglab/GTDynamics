@@ -141,7 +141,9 @@ svg { width: 100%; min-height: 0; flex: 1; }
 .moving { transition: transform .42s cubic-bezier(.3,.75,.25,1); }
 text { fill: #c9d9e8; font: 18px Georgia,serif; text-anchor: middle; }
 .root text { fill: #d0afff; }
-.block.root { color: #debeff; }
+.block.root { color: #debeff; opacity: .45; }
+.block.root.active { opacity: .75; }
+.block.root:hover, .block.root:focus-visible { opacity: 1; }
 .block.root .tile { fill: #3e2a57; stroke: #af8ad4; }
 .active text { fill: #ffc47f; font-weight: bold; }
 .block { cursor: pointer; outline: none; color: #83bdff; }
