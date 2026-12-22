@@ -5,6 +5,8 @@ This English, interactive companion to Prof. Marco Gabiccini’s
 uses the presentation’s three-revolute-joint example, trajectory and load.
 The original credits Eugeniu Grabovic and Marco Gabiccini © 2026.
 
+![RNEA elimination with the active wrench balance and sparse matrix](docs/rnea.png)
+
 ## Run the lesson
 
 From `apps`, use Node 22 or newer and run the following commands.

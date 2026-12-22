@@ -4,6 +4,8 @@ Run `npm run dev` from `apps` and open [ABA](http://localhost:3000/aba/#s1).
 [Arm Physics](../arm-physics/README.md) introduces the shared GTDynamics
 constraints. [RNEA](../rnea/README.md) solves the inverse problem.
 
+![ABA back-substitution with torque inputs and the skipped wrenches dimmed](docs/aba.png)
+
 ## Eliminate once and evaluate with different commands
 
 Steps 1–2 condition the equations on angles, rates, poses, twists and load.
