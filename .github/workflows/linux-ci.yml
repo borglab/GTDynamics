@@ -86,8 +86,10 @@ jobs:
         shell: bash 
         run: |
           set -e
-          git clone --branch develop https://github.com/borglab/gtsam.git /tmp/gtsam_source
+          git init -q /tmp/gtsam_source
+          git -C /tmp/gtsam_source fetch --depth=1 https://github.com/borglab/gtsam.git "$(cat .github/gtsam-revision.txt)"
           cd /tmp/gtsam_source
+          git checkout --detach FETCH_HEAD
           mkdir build && cd $_
           if [ "${{ matrix.build_type }}" = "Release" ]; then
             if [ "${{ matrix.compiler }}" = "gcc" ]; then

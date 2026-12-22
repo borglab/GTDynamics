@@ -13,6 +13,7 @@ const browser = await chromium.launch({
   headless: true, args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
 });
 const ready = {
+  'arm-physics': '.scene[data-ready="true"]', rnea: '.scene[data-ready="true"]', aba: '.scene[data-ready="true"]',
   'contact-labels': '.label-scene canvas', 'contact-initialization': '.scene canvas',
   'contact-vs-ik': '.comparison .scene canvas', 'kinematics-inspector': '.scene canvas',
   interpolation: '.interpolation-scene canvas', dynamics: '.dynamics-scene[data-ready="true"] canvas',

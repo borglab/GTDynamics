@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<!-- RobotMechanicsLab 3R dynamics, expressed at the hinge centers.
+     See ../README.md for frame conventions and source attribution. -->
+<robot name="teaching_arm">
+  <link name="base">
+    <inertial><mass value="1"/><inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial>
+  </link>
+  <link name="column">
+    <inertial>
+      <origin xyz="0.0121 0.0477 0.0394"/><mass value="5"/>
+      <inertia ixx="0.012" iyy="0.012" izz="0.006" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </link>
+  <link name="upper">
+    <inertial>
+      <origin xyz="0.15 0 0"/><mass value="4"/>
+      <inertia ixx="0.003" iyy="0.03" izz="0.03" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </link>
+  <link name="forearm">
+    <inertial>
+      <origin xyz="0.10842965979819 -0.033605376 0.01577879794845"/><mass value="2.5"/>
+      <inertia ixx="0.0015" iyy="0.014" izz="0.014" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </link>
+  <joint name="J1" type="revolute">
+    <parent link="base"/><child link="column"/>
+    <origin xyz="0 0 0.085"/><axis xyz="0 0 1"/>
+    <limit effort="100" lower="-3.141593" upper="3.141593" velocity="4"/>
+  </joint>
+  <joint name="J2" type="revolute">
+    <parent link="column"/><child link="upper"/>
+    <origin xyz="0 0.083 0.115"/><axis xyz="0 -1 0"/>
+    <limit effort="100" lower="-3.141593" upper="3.141593" velocity="4"/>
+  </joint>
+  <joint name="J3" type="revolute">
+    <parent link="upper"/><child link="forearm"/>
+    <origin xyz="0.30 -0.026 0"/><axis xyz="0 -1 0"/>
+    <limit effort="100" lower="-3.141593" upper="3.141593" velocity="4"/>
+  </joint>
+</robot>

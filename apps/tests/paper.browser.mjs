@@ -11,6 +11,9 @@ const apps = registry.filter(app => !app.parentTab);
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const ready = {
+  'arm-physics': '.scene[data-ready="true"]',
+  aba: '.scene[data-ready="true"]',
+  rnea: '.scene[data-ready="true"]',
   urdf: '.urdf-app[data-mode="browser"] #status-badge:has-text("Ready")',
   'contact-labels': '.label-scene canvas',
   'contact-initialization': '.scene canvas',
@@ -24,6 +27,9 @@ const ready = {
   'steap-cmrg': '.steap-scene canvas',
 };
 const controls = {
+  'arm-physics': '.playback',
+  aba: '.playback',
+  rnea: '.playback',
   urdf: '#panel',
   'contact-labels': '.time-controls',
   'contact-initialization': '.prior-controls',

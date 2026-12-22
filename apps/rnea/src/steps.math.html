@@ -1,0 +1,46 @@
+<div id="physics">\[ r_k(x_{\mathcal N(k)})=0,\quad k=1,\ldots,18 \]</div>
+<div id="known">\[ K=\{q,\dot q,T,V,F_e\},\quad u=\ddot q \]</div>
+<div id="conditioned">\[ Ax+Bu=b,\quad x=(A_{0:3},F_{1:3},R_{1:3},\tau) \]</div>
+<div id="ordering">\[ \tau_{1:3}\;\to\;(R_1,F_1,\ldots,R_3,F_3)\;\to\; A_{3:0} \]</div>
+<div id="dag">\[ \begin{aligned} U &= PAQ,\quad U_{ij}=0\text{ for }i>j \\ y_j &\gets c_j+D_j u+\sum_{k>j} C_{jk}\,y_k \end{aligned} \]</div>
+<div id="evaluation">\[ A_{0:3}\;\to\;(F_3,R_3,\ldots,F_1,R_1)\;\to\;\tau_{3:1} \]</div>
+<div id="reaction">\[ R_i=-X_i^\top F_i \]</div>
+<div id="incoming">\[ F_i=D_i-F_{g,i}-F_{e,i}-R_{i+1} \]</div>
+<div id="distal">\[ F_3=D_3-F_{g,3} \]</div>
+<div id="inverse">\[ q,\dot q,\ddot q, g,F_e\quad\longrightarrow\quad \boldsymbol{\tau}\,? \]</div>
+<div id="frame">\[ p^w=\mathcal{R}_i p^i+c_i,\quad T_i=(\mathcal{R}_i,c_i) \]</div>
+<div id="screw">\[ S_i=\begin{bmatrix}z_i\\ z_i\times r_i\end{bmatrix},\qquad V_J=S_i\dot q_i \]</div>
+<div id="poe">\[ T_i=T_p M_i \exp([S_i]q_i) \]</div>
+<div id="adjoint">\[ X_i=\operatorname{Ad}_{T_i^{-1}T_p},\quad (X_i V_p)^\top F_i=V_p^\top X_i^\top F_i \]</div>
+<div id="carry">\[ V_{\rm carried}=X_i V_p,\quad V_p=(\omega_p,u_p) \]</div>
+<div id="relative">\[ V_{\rm relative}=S_i\dot q_i \]</div>
+<div id="velocity">\[ V_i=X_i V_p+S_i\dot q_i \]</div>
+<div id="derivative">\[ A_i=\dot V_i,\qquad \ddot c_i=\mathcal{R}_i(\dot u_i+\omega_i\times u_i) \]</div>
+<div id="bracket">\[ \operatorname{ad}_{V}=\begin{bmatrix}[\omega]_\times&0\\{}[u]_\times&[\omega]_\times\end{bmatrix} \]</div>
+<div id="acceleration">\[ A_i=X_i A_p+S_i\ddot q_i+\operatorname{ad}_{V_i}S_i\dot q_i \]</div>
+<div id="inertia">\[ D_i=G_i A_i-\operatorname{ad}_{V_i}^{\top}G_i V_i \]</div>
+<div id="balance">\[ F_i+R_{i+1}+F_{g,i}+F_{e,i}=D_i \]</div>
+<div id="torque">\[ \tau_i = S_i^\top F_i,\qquad F_i=(m_i,f_i) \]</div>
+<div id="base">\[ V_0=A_0=0,\qquad F_{g,i}=(0,m_i \mathcal{R}_i^\top g) \]</div>
+<div id="path">\[ p(t)\ \longrightarrow\ q(t),\dot q(t),\ddot q(t)\ \longrightarrow\ \tau(t) \]</div>
+<div id="terms">\[ \tau=B(q)\ddot q+C(q,\dot q)\dot q+g_q-J^\top f_e \]</div>
+<div id="mass">\[ B_{:j}=\operatorname{RNEA}(q,0,e_j\,;\,0,0) \]</div>
+<div id="direct">\[ B\ddot q=\tau-C\dot q-g_q+J^\top f_e \]</div>
+<div id="r-pose">\[ r_T=\log(T_i^{-1}T_p M_i\exp([S_i]q_i)) \]</div>
+<div id="r-twist">\[ r_V=X_i V_p+S_i\dot q_i-V_i \]</div>
+<div id="r-acceleration">\[ r_A=X_i A_p+S_i\ddot q_i+\operatorname{ad}_{V_i} S_i\dot q_i-A_i \]</div>
+<div id="r-balance">\[ r_F=F_i+R_{i+1}+F_{g,i}+F_{e,i}-D_i \]</div>
+<div id="r-equivalence">\[ r_{\rm pair}=R_i+X_i^\top F_i \]</div>
+<div id="r-torque">\[ r_\tau=S_i^\top F_i-\tau_i \]</div>
+<div id="example">\[ S_2^\top F_2-\tau_2=0\quad\Longrightarrow\quad \tau_2\gets S_2^\top F_2 \]</div>
+<div id="triangular">\[ PAQ\,y=P(b-Bu),\qquad x=Qy,\qquad (PAQ)_{ij}=0\quad(i>j) \]</div>
+<div id="choices">\[ (q,\dot q,\ddot q)\to\tau\qquad (q,\dot q,\tau)\to\ddot q \]</div>
+<div id="aba-known">\[ K=\{q,\dot q,T,V,F_e\},\quad u=\tau \]</div>
+<div id="aba-system">\[ Ax+Bu=b,\quad x=(A_{0:3},F_{1:3},R_{1:3},\ddot q) \]</div>
+<div id="aba-inertia">\[ F_i=I_i^A A_i+p_i^A,\qquad I_3^A=G_3 \]</div>
+<div id="aba-motion">\[ A_i=X_i A_p+c_i+S_i\ddot q_i,\quad c_i=\operatorname{ad}_{V_i}S_i\dot q_i \]</div>
+<div id="aba-pivot">\[ \begin{aligned} U_i &= I_i^A S_i,\quad d_i=S_i^\top U_i \\ \tilde{\tau}_i &=\tau_i-S_i^\top p_i^A \\ d_i\ddot q_i &= \tilde{\tau}_i-U_i^\top (X_i A_p+c_i) \end{aligned} \]</div>
+<div id="aba-reduce">\[ \begin{aligned} \bar I_i &= I_i^A-U_i d_i^{-1} U_i^\top \\ \bar p_i &= p_i^A+\bar I_i c_i+U_i d_i^{-1}\tilde{\tau}_i \\ R_i &=-X_i^\top(\bar I_i X_i A_p+\bar p_i) \end{aligned} \]</div>
+<div id="aba-order">\[ (F_i,A_i,\ddot q_i,R_i)_{i=3,2,1}\;\to\; A_0 \]</div>
+<div id="aba-rule">\[ \ddot q_i \gets \frac{\tilde{\tau}_i-U_i^\top(X_i A_p+c_i)}{d_i} \]</div>
+<div id="aba-evaluate">\[ A_0\;\to\;(\ddot q_i,A_i)_{i=1,2,3} \]</div>
