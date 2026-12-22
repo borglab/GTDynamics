@@ -13,6 +13,59 @@ export function paperGraph(kind, indices) {
     id: `f${factors.length}`, code, title, keys, x: px, y,
   });
 
+  if (kind === 'urdf-pose' || kind === 'urdf-point') {
+    const poseGoal = kind === 'urdf-pose';
+    node('parent', 'Xₚ', 225, 102);
+    node('child', 'X꜀', 660, 102);
+    node('joint', 'qⱼ', 440, 190);
+    factor('B', 'Fixed-link anchor, shown on a fixed parent', ['parent'], 100, 102);
+    factor('K', 'Joint pose factor on the parent, child, and joint coordinate', ['parent', 'child', 'joint'], 440, 102);
+    factor(poseGoal ? 'T' : 'P', poseGoal ? 'Full pose prior on the tool’s carrier link' : 'Point goal on the tool’s carrier link', ['child'], 790, 102);
+    factor('Q', 'Warm-start joint prior', ['joint'], 320, 190);
+    if (poseGoal) factor('L', 'Soft joint-limit penalty', ['joint'], 555, 190);
+    return {
+      nodes, factors, height: 235,
+      caption: `One joint is shown with parent and child COM poses Xₚ and X꜀ and joint coordinate qⱼ. B applies only to fixed links; the target factor attaches only to the selected tool’s carrier link. ${poseGoal ? 'T is the full pose prior, and L is the joint-limit penalty. K and B include the equality residuals that the default LM solver adds as penalties.' : 'P is the position-only goal. This graph has no joint-limit factor.'} Every square is a finite-weight cost in the illustrated solve.`,
+    };
+  }
+
+  if (kind === 'scate') {
+    node('l', 'ℓ', 820, 110);
+    indices.forEach((k, i) => {
+      node(`q${i}`, `q${k}`, x(i), 120, k);
+      node(`v${i}`, `v${k}`, x(i), 235, k);
+      factor('Mq/Lq', 'Separate encoder and joint-limit unary factors', [`q${i}`], x(i) - 70, 75);
+      factor('Mv/Lv', 'Separate velocity-observation and velocity-limit unary factors', [`v${i}`], x(i) - 70, 270);
+      factor('Ml', 'Tool-frame landmark observation when detected', [`q${i}`, 'l'], x(i) + 45, 40);
+      if (i + 1 < indices.length) {
+        node(`u${i}`, `u${k}`, x(i) + 135, 355, k);
+        factor('Lu/E', 'Separate acceleration-limit and optional effort unary factors', [`u${i}`], x(i) + 135, 415);
+        factor('D', 'Double integrator on two states and one acceleration control', [`q${i}`, `v${i}`, `q${i + 1}`, `v${i + 1}`, `u${i}`], x(i) + 135, 230);
+        factor('O/S', 'GP obstacle and self-collision factors on a future interval', [`q${i}`, `v${i}`, `q${i + 1}`, `v${i + 1}`], x(i) + 135, 155);
+      }
+    });
+    return { nodes, factors, height: 450, caption: 'q and v are six-dimensional joint states; u is a six-dimensional acceleration control; ℓ is one world-frame obstacle centre. All factors are soft. Mq/Lq, Mv/Lv, Lu/E and O/S group separate factors with matching scopes. Ml exists only after a detection; O/S applies only to future intervals, and Lu/E is removed after execution. O uses a fixed estimated centre and has no edge to ℓ. Endpoint priors are omitted.' };
+  }
+
+  if (kind === 'scate-reactive') {
+    indices.forEach((k, i) => {
+      node(`l${i}`, `ℓ${k}`, x(i) + 60, 40, k);
+      node(`q${i}`, `q${k}`, x(i), 140, k);
+      node(`v${i}`, `v${k}`, x(i), 255, k);
+      factor('Mℓ', 'VICON obstacle position measurement, or a prior from the latest one for a future step', [`l${i}`], x(i) + 130, 40);
+      factor('Mm/Lq', 'VICON marker measurement through forward kinematics, and the joint-limit factor', [`q${i}`], x(i) - 70, 95);
+      factor('Lv', 'Velocity-limit factor', [`v${i}`], x(i) - 70, 290);
+      if (i + 1 < indices.length) {
+        node(`u${i}`, `u${k}`, x(i) + 135, 380, k);
+        factor('Lu/E', 'Acceleration-limit and effort unary factors on a future control', [`u${i}`], x(i) + 205, 420);
+        factor('D', 'Double integrator on two states and one acceleration control', [`q${i}`, `v${i}`, `q${i + 1}`, `v${i + 1}`, `u${i}`], x(i) + 135, 250);
+        factor('O/S', 'GP obstacle and self-collision factors on a future interval', [`q${i}`, `v${i}`, `q${i + 1}`, `v${i + 1}`], x(i) + 135, 175);
+        factor('B', 'Base-disturbance factor: gravity-free reaction wrench of the arm at evenly spaced times in the interval', [`q${i}`, `v${i}`, `u${i}`], x(i) + 60, 330);
+      }
+    });
+    return { nodes, factors, height: 460, caption: 'q and v are six-dimensional joint states, u a six-dimensional acceleration control, and ℓₖ an obstacle centre at step k (one per obstacle; one is drawn). All factors are soft. Mm/Lq and Lu/E group separate factors with matching scopes. Past steps carry VICON measurements; for future steps, Mℓ is a prior at the latest measured position. O/S uses those latest estimates as fixed centres and has no edge to ℓ. B, Lu/E and the collision factors are removed for executed intervals, which instead get the executed control and exact dynamics. Endpoint priors are omitted.' };
+  }
+
   if (kind === 'labels') {
     indices.forEach((k, i) => {
       node(`l${i}`, `L${k}`, x(i), 100, k);
@@ -80,6 +133,23 @@ export function paperGraph(kind, indices) {
     });
     factor('Pb', 'Shared sensor-bias prior', ['b'], 820, 15);
     return { nodes, factors, height: 565, caption: 'Z groups free link COM poses, joint angles, body twists, joint rates and world root velocity; a groups link/joint accelerations; W groups internal reaction wrenches and actuator torques; λ groups both sole wrenches. C groups the current stance landmarks; b is one shared IMU bias. K, N and H are hard constraints; J, F, S, A, R, I, T, Δτ, Δλ and Pb are soft factors. T and R group separate native factors; each IMU factor still has two poses and two velocities inside the Z groups. This motif shows continuing double stance; contact observations and wrench-rate edges end at lift-off. The translation/yaw gauge costs and initial-velocity prior are omitted.' };
+  }
+
+  if (kind === 'steap') {
+    indices.forEach((k, i) => {
+      node(`x${i}`, `X${k}`, x(i), 100, k);
+      node(`v${i}`, `V${k}`, x(i), 255, k);
+      factor('L', 'Joint-angle limits on X and velocity limits on V', [`x${i}`, `v${i}`], x(i) - 55, 175);
+      factor('O', 'Floor and placed-wood signed-distance costs, including the carried plank', [`x${i}`], x(i) + 55, 30);
+      factor('S', 'Cross-arm and bridge self-collision spheres', [`x${i}`], x(i) + 95, 100);
+      factor('C', 'Learned dress-cable clearance', [`x${i}`], x(i) + 75, 175);
+      factor('M', 'STEAP measurement prior added after state k is commanded', [`x${i}`], x(i) - 80, 30);
+      if (i) {
+        factor('G', 'Gaussian-process linear prior', [`x${i - 1}`, `v${i - 1}`, `x${i}`, `v${i}`], x(i) - 135, 175);
+        factor('I', 'Interpolated obstacle, self-collision and cable costs between supports', [`x${i - 1}`, `v${i - 1}`, `x${i}`, `v${i}`], x(i) - 135, 330);
+      }
+    });
+    return { nodes, factors, height: 370, caption: 'X groups the 18 gantry and joint values of both robots; V their velocities. G is the Gaussian-process prior, L limits, O wood and floor clearance, S self-collision, C the learned cable, and I the same costs at interpolated times. M is the measurement prior, added only to states that have been executed. The endpoint priors, the pinned straight-motion degrees of freedom, and the carried-plank factors that exist only while gripping are omitted.' };
   }
 
   if (kind === 'planning') {

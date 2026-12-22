@@ -28,11 +28,39 @@ using namespace gtsam;
 
 
 struct IELMParams {
+  /// Choose the reduced linear solve; Gaussian requires no inequalities.
+  enum class LinearSolver { Automatic, Gaussian, QP };
+  LinearSolver linearSolver = LinearSolver::Automatic;
+
+  /// Numerical backend for the global reduced QP.
+  enum class QpBackend { Gtsam, ProxQP };
+
   IELMParams() {}
   double boundaryApproachRateThreshold = 3;
+  /** LM settings. ordering, when set, supplies the complete reduced-key
+   * ordering; zero-dimensional components are removed before forwarding it.
+   * linearSolverType controls Gaussian solves; QP backends own their algebra.
+   */
   LevenbergMarquardtParams lmParams;
-  /// Strict local-face working-set iteration limit; zero skips QP refinement.
-  size_t iqpMaxIterations = 0;
+  /** Global QP backend. ProxQP requires GTDYNAMICS_WITH_PROXQP and full solves
+   * with projected-gradient initialization disabled. GTSAM remains the default.
+   */
+  QpBackend qpBackend = QpBackend::Gtsam;
+  /** Backend QP iteration limit; exhaustion rejects the LM trial. For ProxQP
+   * this bounds outer iterations; qpIterations reports total inner iterations.
+   */
+  size_t qpMaxIterations = 1000;
+  /** Seed primal working sets with GTSAM's componentwise projected gradient.
+   * Full QP solves use GTSAM's Automatic formulation; dual solves ignore this
+   * initialization option. Feasible-step calls always use the primal solver.
+   */
+  bool qpUseProjectedGradientInitialization = false;
+  /** Request GTSAM's feasible descent step instead of full QP convergence.
+   * Initialization follows qpUseProjectedGradientInitialization. A no-progress
+   * result supplies a zero trial without certifying QP optimality; numerical
+   * failure and iteration exhaustion reject the trial.
+   */
+  bool qpUseFeasibleStep = false;
   /** Bound retained full iteration states for long trajectories; zero retains
    * all. This does not affect the state used by mode-change detection.
    * Scalar convergence data can be collected through iterationCallback.
@@ -57,7 +85,22 @@ class IELMOptimizer : public IEOptimizer {
   const IELMParams ielm_params_;
   std::shared_ptr<IELMOptimizationDetails> details_;
 
+ public:
+  using IEOptimizer::optimize;
+
+  /// Wall times cover all attempts, including rejected LM trials.
+  struct Timings {
+    double linearizationSeconds = 0;
+    double linearSolveSeconds = 0;
+    double retractionSeconds = 0;
+    size_t gaussianSolves = 0;
+    size_t qpSolves = 0;
+  };
+  const Timings& timings() const { return timings_; }
+
  private:
+  mutable Timings timings_;
+
   // Only scalar boundary residuals and active sets are needed across a mode.
   // Keeping them separate makes diagnostic retention algorithm-independent.
   mutable std::optional<IndexSetMap> mode_;
@@ -84,9 +127,11 @@ class IELMOptimizer : public IEOptimizer {
   /** Read-only access the parameters */
   const IELMParams &ielmParams() const { return ielm_params_; }
 
-  /** Perform optimization on manifolds. */
-  Values optimizeManifolds(const NonlinearFactorGraph &graph,
-                           const IEManifoldValues &manifolds,
+  // Keep the ambient-values overload visible.
+
+  /** Perform optimization on points. */
+  Values optimize(const NonlinearFactorGraph &graph,
+                           const IECMPoints &points,
                            const Values &unconstrainedValues) const override;
 
   /** Convergence check including

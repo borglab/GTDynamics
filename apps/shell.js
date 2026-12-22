@@ -1,5 +1,16 @@
 import './style.css';
 import apps from './registry.json';
+import { getTheme, setTheme, onThemeChange } from './shared/theme.js';
+
+const themeToggle = document.querySelector('#theme-toggle');
+function updateThemeToggle() {
+  const dark = getTheme() === 'dark';
+  themeToggle.setAttribute('aria-pressed', String(dark));
+  themeToggle.textContent = dark ? '☾ Dark' : '☀ Light';
+}
+themeToggle.addEventListener('click', () => setTheme(getTheme() === 'dark' ? 'light' : 'dark'));
+onThemeChange(updateThemeToggle);
+updateThemeToggle();
 
 const tabs = document.querySelector('.tabs');
 const overview = document.querySelector('#overview-panel');
@@ -7,14 +18,16 @@ const panel = document.querySelector('#app-panel');
 const appList = document.querySelector('#app-list');
 let selected;
 
-for (const [index, app] of apps.entries()) {
+for (const [index, app] of apps.filter(app => !app.parentTab).entries()) {
   const tab = document.createElement('a');
   tab.className = 'tab';
   tab.id = `tab-${app.id}`;
   tab.href = `#${app.id}`;
   tab.role = 'tab';
   tab.setAttribute('aria-controls', 'app-panel');
-  tab.textContent = app.title;
+  // A long title can carry a short tab label; the full title stays the accessible name.
+  tab.textContent = app.tab || app.title;
+  if (app.tab) tab.setAttribute('aria-label', app.title);
   tabs.append(tab);
 
   const link = document.createElement('a');
@@ -43,9 +56,10 @@ for (const [index, app] of apps.entries()) {
 function selectTab() {
   const id = location.hash.slice(1);
   const app = apps.find(app => app.id === id);
-  const active = app?.id || 'overview';
-  if (selected === active) return;
-  selected = active;
+  const active = app?.parentTab || app?.id || 'overview';
+  const route = app?.id || 'overview';
+  if (selected === route) return;
+  selected = route;
   for (const tab of tabs.children) {
     const isSelected = tab.id === `tab-${active}`;
     tab.setAttribute('aria-selected', String(isSelected));
@@ -56,11 +70,12 @@ function selectTab() {
   panel.replaceChildren();
   document.title = `${app?.title || 'Overview'} · GTDynamics`;
   if (app) {
-    panel.setAttribute('aria-labelledby', `tab-${app.id}`);
+    panel.setAttribute('aria-labelledby', `tab-${active}`);
     const frame = document.createElement('iframe');
     frame.title = `${app.title} · GTDynamics`;
     // Resolve from the document rather than the bundle's hashed assets/ directory.
     frame.src = new URL(`./${app.id}/`, location.href).href;
+    frame.addEventListener('load', () => setTheme(getTheme(), { persist: false }));
     panel.append(frame);
   }
   window.scrollTo(0, 0);

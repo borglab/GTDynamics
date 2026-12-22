@@ -1,12 +1,20 @@
 :root {
-  color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  background: #0c121a;
+  background: var(--theme-page);
+  color: var(--theme-text);
+  --accent: var(--theme-accent);
+  --muted: var(--theme-secondary);
+  --border: var(--theme-border);
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+/* The arm viewer and constraint diagrams use the same high-contrast palette
+   in both page themes. */
+.workspace, .full-graph, .graph-picker, details {
+  color-scheme: dark;
   color: #edf3f8;
   --accent: #75e2cb;
   --muted: #9cabbc;
   --border: #2b3846;
-  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
 }
 * { box-sizing: border-box; }
 body, h1, h2, p { margin: 0; }
@@ -22,8 +30,11 @@ header, .settings, nav, .step-heading, .playback, .legend, .chart-head, footer, 
 header, .step-heading, .chart-head, footer, .scene-head { justify-content: space-between; }
 header { padding: clamp(16px, 3vh, 32px) 0 12px; gap: 16px; }
 h1 { font-size: clamp(26px, 2.25vw, 36px); letter-spacing: -.045em; font-weight: 580; }
-h1 span { font-weight: 380; color: #becbd7; }
-.app-abstract, p { color: #b8c6d4; }
+h1 span { font-weight: 380; color: var(--theme-secondary); }
+.workspace p, .full-graph p { color: #b8c6d4; }
+.app-abstract, .paper-section > p, .factor-definitions dd { color: var(--theme-secondary); }
+.settings select, .samples button { background: var(--theme-panel); }
+.settings select:hover, .samples button:hover, nav button:hover:not(:disabled) { background: var(--theme-surface); }
 .settings { gap: 19px; font-size: 13px; flex-shrink: 0; }
 .settings select { width: 245px; text-overflow: ellipsis; }
 label { display: flex; gap: 7px; align-items: center; }
@@ -105,8 +116,8 @@ th button { padding: 5px; }
 .selected, th button[aria-pressed=true] { background: #193439; color: var(--accent); }
 .graph-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 24px 0; }
 .graph-picker button { padding: 10px; }
-.app-paper { color: #d6e3ef; }
-.app-paper p, .factor-definitions dd { color: #b4c2d2; }
+.paper-section > .equation { color: var(--theme-text); }
+.check-link:hover:not(:disabled) { background: var(--theme-surface); }
 details { margin-top: 22px; padding: 16px; background: #15212e; border-radius: 9px; font-size: 14px; }
 pre { overflow: auto; font-size: 13px; line-height: 1.6; }
 .check-link { padding: 0; border: 0; color: var(--accent); text-decoration: underline; background: none; }
@@ -248,7 +259,7 @@ pre { overflow: auto; font-size: 13px; line-height: 1.6; }
 @media (max-width: 680px) { .stage:has(.matrix) { height: clamp(480px, 138vw, 610px); } .visuals:has(.matrix) .graph-side { height: 360px; } }
 .tutorials { margin-left: auto; display: flex; align-items: center; gap: 3px; font-size: 12px; white-space: nowrap; }
 .tutorials a { text-decoration: none; padding: 6px 10px; color: var(--muted); border-radius: 6px; }
-.tutorials a[aria-current], .tutorials a:hover { background: #193939; color: var(--accent); }
+.tutorials a[aria-current], .tutorials a:hover { background: var(--theme-surface); color: var(--accent); }
 @media (max-width: 900px) {
   nav { flex-wrap: wrap; row-gap: 0; }
   .tutorials { margin: 4px 0 2px; width: 100%; order: -1; }

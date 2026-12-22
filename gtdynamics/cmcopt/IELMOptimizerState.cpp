@@ -13,12 +13,13 @@
 
 #include <gtdynamics/cmcopt/IELMOptimizer.h>
 #include <gtdynamics/cmcopt/IELMOptimizerState.h>
-#include <gtdynamics/cmcopt/IELMWorkingSet.h>
-#include <gtdynamics/cmcopt/IndependentComponents.h>
-#include <gtdynamics/cmcopt/WorkingFace.h>
+#include <gtdynamics/constrained/internal/IndependentComponents.h>
+#include <gtdynamics/cmcopt/ProxQpSolver.h>
 #include <gtdynamics/utils/GraphUtils.h>
+#include <gtsam/constrained/ActiveSetSolver.h>
 
 #include <algorithm>
+#include <chrono>
 #include <iomanip>
 
 using std::cout, std::setw, std::setprecision, std::endl;
@@ -26,57 +27,67 @@ using std::cout, std::setw, std::setprecision, std::endl;
 namespace gtdynamics {
 using namespace gtsam;
 
+namespace {
+// Record elapsed time even when a solve rejects a trial or throws.
+class ElapsedTime {
+  double& seconds_;
+  std::chrono::steady_clock::time_point start_ = std::chrono::steady_clock::now();
+
+ public:
+  explicit ElapsedTime(double& seconds) : seconds_(seconds) {}
+  ~ElapsedTime() {
+    seconds_ = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - start_).count();
+  }
+};
+}  // namespace
+
 
 /* ************************************************************************* */
 /* <============================ IELMState ================================> */
 /* ************************************************************************* */
 
 /* ************************************************************************* */
-IELMState::IELMState(const IEManifoldValues &_manifolds,
+IELMState::IELMState(const IECMPoints &componentPoints,
                      const Values &unconstrainedValues,
                      const NonlinearFactorGraph &graph,
-                     const NonlinearFactorGraph &manifold_graph,
+                     const NonlinearFactorGraph &pointGraph,
                      const double &_lambda, const double &_lambdaFactor,
                      size_t _iterations)
-    : manifolds(_manifolds),
-      values(allValues(_manifolds, unconstrainedValues)),
+    : points(componentPoints),
+      values(allValues(componentPoints, unconstrainedValues)),
       unconstrainedKeys(unconstrainedValues.keys()),
-      error(evaluateGraphError(graph, manifolds, unconstrainedValues)),
+      error(evaluateGraphError(graph, points, unconstrainedValues)),
       lambda(_lambda), lambdaFactor(_lambdaFactor), iterations(_iterations) {
-  construct(graph, manifold_graph);
+  construct(graph, pointGraph);
 }
 
 /* ************************************************************************* */
 IELMState
 IELMState::fromLastIteration(const IELMIterationDetails &iter_details,
                              const NonlinearFactorGraph &graph,
-                             const NonlinearFactorGraph &manifold_graph,
+                             const NonlinearFactorGraph &pointGraph,
                              const LevenbergMarquardtParams &params) {
   double lambda;
   const auto &last_trial = iter_details.trials.back();
   const auto &prev_state = iter_details.state;
   IELMState state;
   if (last_trial.stepIsSuccessful) {
-    state = IELMState(last_trial.nonlinearUpdate.newManifolds,
+    state = IELMState(last_trial.nonlinearUpdate.newPoints,
                       last_trial.nonlinearUpdate.newUnconstrainedValues,
-                      graph, manifold_graph, last_trial.linearUpdate.lambda,
+                      graph, pointGraph, last_trial.linearUpdate.lambda,
                       prev_state.lambdaFactor);
-    // TODO: will this cause early ending? (converged in this mode, but not for
-    // the overall problem)
-    if (last_trial.forcedIndicesMap.size() > 0) {
-      state.gradientBlockingIndicesMap.mergeWith(last_trial.forcedIndicesMap);
-    }
   } else {
     // pick the trials with smallest error
     state =
-        IELMState(prev_state.manifolds, prev_state.unconstrainedValues(), graph,
-                  manifold_graph, prev_state.lambda, prev_state.lambdaFactor);
+        IELMState(prev_state.points, prev_state.unconstrainedValues(), graph,
+                  pointGraph, prev_state.lambda, prev_state.lambdaFactor);
     for (const auto &trial : iter_details.trials) {
       if (trial.linearUpdate.solveSuccessful &&
           trial.nonlinearUpdate.newError < prev_state.error) {
-        state = IELMState(trial.nonlinearUpdate.newManifolds,
+        state = IELMState(trial.nonlinearUpdate.newPoints,
                           trial.nonlinearUpdate.newUnconstrainedValues,
-                          graph, manifold_graph, trial.linearUpdate.lambda,
+                          graph, pointGraph, trial.linearUpdate.lambda,
                           prev_state.lambdaFactor);
       }
     }
@@ -90,39 +101,81 @@ IELMState::fromLastIteration(const IELMIterationDetails &iter_details,
 }
 
 /* ************************************************************************* */
-Values IELMState::allValues(const IEManifoldValues &manifolds,
+Values IELMState::allValues(const IECMPoints &points,
                             const Values &unconstrainedValues) {
-  Values values = IEOptimizer::equalityManifolds(manifolds);
+  Values values;
+  for (const auto &[key, point] : points) values.insert(key, point);
   values.insert(unconstrainedValues);
   return values;
 }
 
 /* ************************************************************************* */
 void IELMState::construct(const NonlinearFactorGraph &graph,
-                          const NonlinearFactorGraph &manifold_graph) {
+                          const NonlinearFactorGraph &pointGraph) {
+  ElapsedTime timing(linearizationSeconds);
+  equalityOnly = std::all_of(points.begin(), points.end(), [](const auto& item) {
+    return item.second.manifold()->inequalityCount(item.second) == 0;
+  });
   // linearize costs
   baseLinear = graph.linearize(baseValues());
-  linearManifoldGraph = manifold_graph.linearize(values);
+  linearPointGraph = pointGraph.linearize(values);
 
-  // compute graident
-  computeGradient(manifold_graph);
-}
+  const auto dimensions = values.dims();
+  std::map<KeyVector, GaussianFactorGraph> costScopes;
+  for (auto &factor : *linearPointGraph) {
+    if (!factor) continue;
+    // A fully fixed component can expose an all-zero placeholder Jacobian
+    // column. Its Values dimension is authoritative, not the factor width.
+    bool hasFixedComponent = false;
+    for (Key key : *factor) hasFixedComponent |= dimensions.at(key) == 0;
+    if (hasFixedComponent) {
+      const JacobianFactor jacobian(*factor);
+      std::vector<std::pair<Key, Matrix>> terms;
+      for (auto key = jacobian.begin(); key != jacobian.end(); ++key)
+        if (dimensions.at(*key)) terms.emplace_back(*key, jacobian.getA(key));
+      // Keep constant factors for undamped model-error bookkeeping.
+      factor = std::make_shared<JacobianFactor>(terms, jacobian.getb(),
+                                                jacobian.get_model());
+    }
+    if (!factor->empty()) {
+      KeyVector scope = factor->keys();
+      std::sort(scope.begin(), scope.end());
+      costScopes[scope].push_back(factor);
+    }
+  }
+  // Combine matching scopes without forming normal equations. Sparse QP
+  // elimination can then retain rank-deficient costs in square-root form.
+  for (const auto &[scope, factors] : costScopes) {
+    const auto factor = std::make_shared<JacobianFactor>(factors, Ordering(scope));
+    reducedObjective.push_back(factor);
+    if (!equalityOnly) tangentQp.addCost(*factor);
+  }
+  gradient = linearPointGraph->gradientAtZero();
+  for (const auto &[key, dimension] : dimensions)
+    if (!dimension) gradient.insert(key, Vector(0));
 
-/* ************************************************************************* */
-void IELMState::computeGradient(const NonlinearFactorGraph &manifold_graph) {
-  gradient = linearManifoldGraph->gradientAtZero();
-  VectorValues descentDirection = -1 * gradient;
-
-  // identify blocking constraints
-  gradientBlockingIndicesMap =
-      IEOptimizer::projectTangentCone(manifolds, descentDirection).first;
+  size_t firstRow = 0;
+  for (const auto &[key, point] : points) {
+    const auto &local = *point.tangentSpace();
+    for (size_t index : local.indices()) {
+      // Whiten exactly once, using the cached directional Jacobian. The RHS
+      // stays zero even for explicitly selected near-boundary modes.
+      const Matrix &rows = local.rows(index, true);
+      if (!rows.cols() || !rows.rows()) continue;
+      tangentQp.addConstraint(LinearConstraint::LessEqual(
+          JacobianFactor(key, rows, Vector::Zero(rows.rows()))));
+      qpConstraintBlocks.push_back(
+          {key, index, firstRow, static_cast<size_t>(rows.rows())});
+      firstRow += rows.rows();
+    }
+  }
 }
 
 /* ************************************************************************* */
 double IELMState::evaluateGraphError(const NonlinearFactorGraph &graph,
-                                     const IEManifoldValues &_manifolds,
+                                     const IECMPoints &componentPoints,
                                      const Values &_unconstrained_values) {
-  Values all_values = _manifolds.baseValues();
+  Values all_values = ambientValues(componentPoints);
   all_values.insert(_unconstrained_values);
   return graph.error(all_values);
 }
@@ -134,7 +187,7 @@ Values IELMState::unconstrainedValues() const {
 
 /* ************************************************************************* */
 Values IELMState::baseValues() const {
-  Values base_values = manifolds.baseValues();
+  Values base_values = ambientValues(points);
   base_values.insert(unconstrainedValues());
   return base_values;
 }
@@ -187,12 +240,14 @@ IELMTrial::IELMTrial(const IELMState &state, const NonlinearFactorGraph &graph,
 
   // Compute nonlinear update and nonlinear cost change
   try {
+    ElapsedTime timing(retractionSeconds);
     nonlinearUpdate =
         NonlinearUpdate(state, linearUpdate, graph, params.retractionThreads);
   } catch (const RetractionFailure &failure) {
     // A failed projection is not a candidate state. Retry at a smaller LM step;
     // do not let stopping tests accept an uncomputed nonlinear error or delta.
     linearUpdate.solveSuccessful = false;
+    linearUpdate.failureReason = failure.what();
     nonlinearUpdate.newError = std::numeric_limits<double>::infinity();
     nonlinearUpdate.costChange = -std::numeric_limits<double>::infinity();
     modelFidelity = -std::numeric_limits<double>::infinity();
@@ -226,7 +281,10 @@ IELMTrial::IELMTrial(const IELMState &state, const NonlinearFactorGraph &graph,
 
   forcedIndicesMap = approach_indices_map;
   linearUpdate = LinearUpdate::zero(state);
-  nonlinearUpdate = NonlinearUpdate(state, forcedIndicesMap, graph);
+  {
+    ElapsedTime timing(retractionSeconds);
+    nonlinearUpdate = NonlinearUpdate(state, forcedIndicesMap, graph);
+  }
   stepIsSuccessful = true;
 
   auto end = std::chrono::high_resolution_clock::now();
@@ -278,20 +336,20 @@ void IELMTrial::setDecreasedNextLambda(
 
 /* ************************************************************************* */
 std::map<std::pair<Key, size_t>, size_t>
-IdentifyConstraintType(const IEManifoldValues &state_manifolds,
+IdentifyConstraintType(const IECMPoints &statePoints,
                        const IndexSetMap blockingIndicesMap,
-                       const IEManifoldValues &newManifolds) {
+                       const IECMPoints &newPoints) {
   std::map<std::pair<Key, size_t>, size_t> constraint_type_map;
 
-  for (const auto &[key, new_manifold] : newManifolds) {
-    const auto &state_manifold = state_manifolds.at(key);
+  for (const auto &[key, newPoint] : newPoints) {
+    const auto &statePoint = statePoints.at(key);
     IndexSet blocking_indices;
     if (blockingIndicesMap.exists(key)) {
       blocking_indices = blockingIndicesMap.at(key);
     }
-    for (const auto &constraint_idx : new_manifold.activeIndices()) {
+    for (const auto &constraint_idx : newPoint.activeIndices()) {
       size_t constraint_type = 0;
-      if (!state_manifold.activeIndices().exists(constraint_idx)) {
+      if (!statePoint.activeIndices().exists(constraint_idx)) {
         constraint_type = 2;
       } else {
         if (blocking_indices.exists(constraint_idx)) {
@@ -300,8 +358,8 @@ IdentifyConstraintType(const IEManifoldValues &state_manifolds,
       }
       constraint_type_map.insert({{key, constraint_idx}, constraint_type});
     }
-    for (const auto &constraint_idx : state_manifold.activeIndices()) {
-      if (!new_manifold.activeIndices().exists(constraint_idx)) {
+    for (const auto &constraint_idx : statePoint.activeIndices()) {
+      if (!newPoint.activeIndices().exists(constraint_idx)) {
         constraint_type_map.insert({{key, constraint_idx}, 3});
       }
     }
@@ -344,9 +402,9 @@ std::string ColoredStr(const std::string &str, const size_t constraint_type,
 }
 
 /* ************************************************************************* */
-std::string ConstraintInfoStr(const IEManifoldValues &state_manifolds,
+std::string ConstraintInfoStr(const IECMPoints &statePoints,
                               const IndexSetMap blockingIndicesMap,
-                              const IEManifoldValues &newManifolds,
+                              const IECMPoints &newPoints,
                               const KeyFormatter &key_formatter,
                               bool stepIsSuccessful,
                               bool group_as_categories) {
@@ -354,12 +412,12 @@ std::string ConstraintInfoStr(const IEManifoldValues &state_manifolds,
   std::string default_color_str = stepIsSuccessful ? "\033[0m" : "\033[090m";
 
   auto constraint_type_map = IdentifyConstraintType(
-      state_manifolds, blockingIndicesMap, newManifolds);
+      statePoints, blockingIndicesMap, newPoints);
 
   if (!group_as_categories) {
     std::string str = "";
-    for (const auto &[key, manifold] : newManifolds) {
-      for (const auto &constraint_idx : manifold.activeIndices()) {
+    for (const auto &[key, point] : newPoints) {
+      for (const auto &constraint_idx : point.activeIndices()) {
         auto constraint_type = constraint_type_map.at({key, constraint_idx});
         str += ColoredStr(
             " " + key_formatter(key) + ":" + std::to_string(constraint_idx),
@@ -373,8 +431,8 @@ std::string ConstraintInfoStr(const IEManifoldValues &state_manifolds,
   std::map<std::string, std::vector<std::pair<size_t, size_t>>>
       category_constraints;
 
-  for (const auto &[key, manifold] : newManifolds) {
-    for (const auto &constraint_idx : manifold.activeIndices()) {
+  for (const auto &[key, point] : newPoints) {
+    for (const auto &constraint_idx : point.activeIndices()) {
       auto category = key_formatter(key);
       size_t k = constraint_idx;
       size_t constraint_type = constraint_type_map.at({key, constraint_idx});
@@ -409,7 +467,7 @@ void printIELMTrialTitle() {
        << "|" << setw(12) << "linear   "
        << "|" << setw(12) << "linear_retr"
        << "|" << setw(10) << "lambda  "
-       << "|" << setw(10) << "numSolves"
+       << "|" << setw(10) << "QP/retract"
        << "|" << setw(17) << "retract_devi "
        << "|" << setw(10) << "time  "
        << "|" << setw(10) << "delta_norm"
@@ -431,7 +489,7 @@ double VectorMax(const std::vector<double> &vec) {
 }
 
 /* ************************************************************************* */
-std::string ConstraintInfoStr(const IEManifoldValues &manifolds,
+std::string ConstraintInfoStr(const IECMPoints &points,
                               const IndexSetMap &indices_map,
                               const KeyFormatter &key_formatter) {
   std::string str = "";
@@ -461,10 +519,10 @@ void printIELMTrial(const IELMState &state, const IELMTrial &trial,
          << nonlinearUpdate.linearCostChangeWithRetractionDelta << "|";
     cout << setw(10) << setprecision(2) << linearUpdate.lambda << "|";
     if (!linearUpdate.solveSuccessful) {
-      cout << "linear solve not successful\n";
+      cout << "trial failed: " << linearUpdate.failureReason << "\033[0m\n";
       return;
     }
-    cout << setw(4) << linearUpdate.numSolves << "|" << setw(5) << std::left
+    cout << setw(4) << linearUpdate.qpIterations << "|" << setw(5) << std::left
          << nonlinearUpdate.numRetractionIterations << std::right << "|";
     cout << setw(8) << VectorMean(nonlinearUpdate.retractionDeviationRates) << "|"
          << setw(8) << std::left
@@ -474,8 +532,8 @@ void printIELMTrial(const IELMState &state, const IELMTrial &trial,
     cout << setw(10) << setprecision(4) << linearUpdate.delta.norm() << "|";
     if (params.showActiveConstraints) {
       cout << ConstraintInfoStr(
-          state.manifolds, linearUpdate.blockingIndicesMap,
-          nonlinearUpdate.newManifolds, GTDKeyFormatter,
+          state.points, linearUpdate.blockingIndicesMap,
+          nonlinearUpdate.newPoints, GTDKeyFormatter,
           trial.stepIsSuccessful,
           params.activeConstraintsGroupedAsCategories);
     }
@@ -487,7 +545,7 @@ void printIELMTrial(const IELMState &state, const IELMTrial &trial,
     //      << " ";
   } else {
     std::string forced_i_str =
-        "forced:" + ConstraintInfoStr(state.manifolds, trial.forcedIndicesMap,
+        "forced:" + ConstraintInfoStr(state.points, trial.forcedIndicesMap,
                                       key_formatter);
     cout << forced_i_str;
   }
@@ -506,74 +564,168 @@ IELMTrial::LinearUpdate::LinearUpdate(const double &_lambda,
                                       const NonlinearFactorGraph &graph,
                                       const IELMState &state,
                                       const IELMParams &params)
-    : lambda(_lambda), numSolves(0) {
-  // Damping controls the trial step. Predicted cost reduction below is measured
-  // with the original, undamped model.
-  const auto &linear = *state.linearManifoldGraph;
-  const VectorValues sqrtHessianDiagonal =
-      SqrtHessianDiagonal(linear, params.lmParams);
-  const auto dampedSystem =
-      buildDampedSystem(linear, sqrtHessianDiagonal, state, params.lmParams);
-  IndexSetMap blockingIndices;
-  const bool hasActive = std::any_of(
-      state.manifolds.begin(), state.manifolds.end(), [](const auto &entry) {
-        return !entry.second.linearization()->indices().empty();
-      });
-  if (!hasActive) {
-    // With no active inequality faces, this is an ordinary LM linear solve.
+    : lambda(_lambda) {
+  const bool gaussian = params.linearSolver == IELMParams::LinearSolver::Gaussian ||
+      (params.linearSolver == IELMParams::LinearSolver::Automatic && state.equalityOnly);
+  if (gaussian && !state.equalityOnly)
+    throw std::invalid_argument("Gaussian CMC solves require empty inequalities");
+
+  // Validate a complete reduced ordering before either backend sees it.
+  auto lmParams = params.lmParams;
+  if (lmParams.ordering) {
+    Ordering ordering;
+    KeySet seen;
+    const auto dimensions = state.values.dims();
+    for (Key key : *lmParams.ordering) {
+      const auto found = dimensions.find(key);
+      if (found == dimensions.end() || !seen.insert(key).second)
+        throw std::invalid_argument("Invalid reduced ordering key");
+      if (found->second) ordering.push_back(key);
+    }
+    const size_t count = std::count_if(dimensions.begin(), dimensions.end(),
+        [](const auto& item) { return item.second != 0; });
+    if (ordering.size() != count)
+      throw std::invalid_argument("Incomplete reduced ordering");
+    lmParams.ordering = ordering;
+  }
+
+  ElapsedTime timing(linearSolveSeconds);
+  if (gaussian) {
+    delta = state.values.zeroVectors();
     try {
-      delta = internal::solveWorkingFaces(dampedSystem, {}, params.lmParams);
-      solveSuccessful = true;
-    } catch (const IndeterminateSystemException &) {
-      solveSuccessful = false;
-    } catch (const std::runtime_error &) {
-      solveSuccessful = false;
+      if (std::any_of(delta.begin(), delta.end(),
+                      [](const auto& item) { return item.second.size() != 0; })) {
+        const auto diagonal =
+            SqrtHessianDiagonal(*state.linearPointGraph, lmParams);
+        const auto damped = buildDampedSystem(
+            state.reducedObjective, diagonal, state, lmParams);
+        ++gaussianSolves;
+        const auto solution = SolveLinear(damped, lmParams);
+        for (auto& [key, value] : delta) {
+          if (value.size()) value = solution.at(key);
+          if (!value.allFinite()) {
+            failureReason = "Gaussian solve returned a nonfinite increment";
+            return;
+          }
+        }
+      }
+    } catch (const IndeterminateSystemException& error) {
+      failureReason = error.what();
+      return;
+    } catch (const std::runtime_error& error) {
+      failureReason = error.what();
+      return;
     }
-    numSolves = 1;
-  } else {
-    // First obtain a cone-feasible step using the gradient's blocking faces.
-    // This is also the final approximation when QP refinement is disabled.
-    std::tie(delta, blockingIndices, numSolves, solveSuccessful) =
-        initialEstimate(dampedSystem, state, params.lmParams);
-    if (!solveSuccessful) return;
-
-    // Refine both the step and working set; initially blocking faces may need
-    // to be released to reach the constrained minimum.
-    if (params.iqpMaxIterations > 0) {
-      refineIQPStep(dampedSystem, state, blockingIndices, params.lmParams,
-                    params.iqpMaxIterations);
-      if (!solveSuccessful) return;
-    }
+    solveSuccessful = true;
+    recordSolution(state, {});
+    return;
   }
 
-  if (solveSuccessful) recordSolution(state, blockingIndices);
-}
-
-/* ************************************************************************* */
-void IELMTrial::LinearUpdate::refineIQPStep(
-    const GaussianFactorGraph &dampedSystem, const IELMState &state,
-    IndexSetMap &blockingIndices, const LevenbergMarquardtParams &params,
-    size_t maxIterations) {
-  try {
-    internal::ComponentLinearizations components;
-    for (const auto &[key, manifold] : state.manifolds)
-      components.emplace(key, manifold.linearization());
-    const auto result = internal::refineWorkingSet(
-        internal::compactGaussianCosts(dampedSystem), components, delta,
-        blockingIndices, params, maxIterations);
-    delta = result.delta;
-    numSolves += result.numSolves;
-    blockingIndices = result.blockingIndices;
-    solveSuccessful = result.converged;
-  } catch (const IndeterminateSystemException &) {
-    solveSuccessful = false;
-  } catch (const std::runtime_error &) {
-    solveSuccessful = false;
-  } catch (const std::invalid_argument &) {
-    // The optional refinement requires a tighter feasible warm start than the
-    // initial block-level approximation. Reject a trial outside that tolerance.
-    solveSuccessful = false;
+  if(params.qpBackend == IELMParams::QpBackend::ProxQP) {
+#ifndef GTDYNAMICS_WITH_PROXQP
+    throw std::invalid_argument(
+        "ProxQP backend requires a build with GTDYNAMICS_WITH_PROXQP=ON");
+#endif
+    if (params.qpUseFeasibleStep || params.qpUseProjectedGradientInitialization)
+      throw std::invalid_argument(
+          "ProxQP requires full QP solves and no projected-gradient "
+          "initialization");
   }
+  const auto &linear = *state.linearPointGraph;
+  const auto sqrtHessianDiagonal =
+      SqrtHessianDiagonal(linear, params.lmParams);
+  QpProblem problem = state.tangentQp;
+  // Equality-only states do not pack a QP unless explicitly requested.
+  if (state.equalityOnly)
+    for (const auto& factor : state.reducedObjective) problem.addCost(factor);
+  // Only damping changes across trials; the undamped QP belongs to the state.
+  for (const auto &factor :
+       buildDampedSystem({}, sqrtHessianDiagonal, state, params.lmParams))
+    problem.addCost(factor);
+
+  delta = state.values.zeroVectors();
+  Values initial;
+  for (const auto &[key, value] : delta)
+    if (value.size()) initial.insert(key, value);
+  IndexSetMap blockingIndices;
+  if (!initial.empty()) {
+    auto qpParams = std::make_shared<ActiveSetSolverParams>();
+    qpParams->qpSubproblemSolver =
+        ActiveSetSolverParams::QpSubproblemSolver::Sparse;
+    qpParams->regularization = 0;
+    qpParams->maxIterations = params.qpMaxIterations;
+    qpParams->qpInitialization =
+        params.qpUseProjectedGradientInitialization
+            ? gtsam::ActiveSetSolverParams::QpInitialization::ProjectedGradient
+            : gtsam::ActiveSetSolverParams::QpInitialization::TightConstraints;
+    if (lmParams.ordering) qpParams->setOrdering(*lmParams.ordering);
+    try {
+      ++qpSolves;
+      Values solution;
+      std::vector<bool> activeRows;
+#ifdef GTDYNAMICS_WITH_PROXQP
+      if (params.qpBackend == IELMParams::QpBackend::ProxQP) {
+        const auto result = internal::solveProxQp(
+            problem, initial, qpParams->ordering, params.qpMaxIterations);
+        qpIterations = result.iterations;
+        if (!result.converged) {
+          failureReason = result.message;
+          return;
+        }
+        solution = result.values;
+        activeRows = result.activeRows;
+      } else
+#endif
+      {
+        const ActiveSetSolver solver(problem, qpParams);
+        if (params.qpUseFeasibleStep) {
+          const auto result = solver.computeFeasibleStep(initial);
+          qpIterations = result.iterations;
+          using Status = ActiveSetFeasibleStepResult::Status;
+          if (result.status != Status::FeasibleProgress &&
+              result.status != Status::NoProgress) {
+            failureReason = result.message;
+            return;
+          }
+          solution = result.values;
+          activeRows = result.activeInequalityRows;
+        } else {
+          const auto [values, result] = solver.optimizeWithState(initial);
+          qpIterations = result.iterations;
+          if (!result.converged) {
+            failureReason = "Sparse QP did not converge";
+            return;
+          }
+          solution = values;
+          activeRows = result.activeInequalityRows;
+        }
+      }
+      for (auto &[key, value] : delta) {
+        if (value.size()) value = solution.at<Vector>(key);
+        if (!value.allFinite()) {
+          failureReason = "Sparse QP returned a nonfinite increment";
+          return;
+        }
+      }
+      for (const auto &block : state.qpConstraintBlocks) {
+        const auto begin = activeRows.begin() + block.firstRow;
+        // Retraction promotes whole blocks only. Partially active vector
+        // constraints remain inequalities, as in the existing cone projection.
+        if (std::all_of(begin, begin + block.numRows,
+                        [](bool active) { return active; }))
+          blockingIndices[block.component].insert(block.constraint);
+      }
+    } catch (const IndeterminateSystemException &error) {
+      failureReason = error.what();
+      return;
+    } catch (const std::runtime_error &error) {
+      // Includes iteration exhaustion. Invalid inputs still propagate.
+      failureReason = error.what();
+      return;
+    }
+  }
+  solveSuccessful = true;
+  recordSolution(state, blockingIndices);
 }
 
 /* ************************************************************************* */
@@ -585,9 +737,10 @@ void IELMTrial::LinearUpdate::recordSolution(
   tangentVector = computeTangentVector(state, delta, state.unconstrainedKeys);
   if (!checkSolutionValid(state, delta, blockingIndices)) {
     solveSuccessful = false;
+    failureReason = "Reduced step failed directional feasibility checks";
     return;
   }
-  const auto &linear = *state.linearManifoldGraph;
+  const auto &linear = *state.linearPointGraph;
   oldError = linear.error(VectorValues::Zero(delta));
   newError = linear.error(delta);
   costChange = oldError - newError;
@@ -603,58 +756,11 @@ IELMTrial::LinearUpdate IELMTrial::LinearUpdate::zero(const IELMState &state) {
 }
 
 /* ************************************************************************* */
-std::tuple<VectorValues, IndexSetMap, size_t, bool>
-IELMTrial::LinearUpdate::initialEstimate(
-    const GaussianFactorGraph &quadraticCost, const IELMState &state,
-    const LevenbergMarquardtParams &params) {
-  IndexSetMap blockingIndices = state.gradientBlockingIndicesMap;
-  size_t numSolves = 0;
-
-  const auto localCost = internal::compactGaussianCosts(quadraticCost);
-
-  while (true) {
-    numSolves += 1;
-    VectorValues delta;
-    try {
-      // Selected faces define local coordinates. The global solver only sees
-      // the objective in those coordinates, with the original LM damping.
-      internal::WorkingFaces charts;
-      for (const auto &[key, selected] : blockingIndices)
-        if (!selected.empty())
-          charts.emplace(
-              key,
-              state.manifolds.at(key).linearization()->workingFace(selected));
-      delta = internal::solveWorkingFaces(localCost, charts, params);
-    } catch (const IndeterminateSystemException &) {
-      return {delta, blockingIndices, numSolves, false};
-    } catch (const std::runtime_error &) {
-      return {delta, blockingIndices, numSolves, false};
-    }
-
-    bool feasible = true;
-    for (const auto &[key, manifold] : state.manifolds) {
-      const auto &local = *manifold.linearization();
-      if (local.indices().empty()) continue;
-      for (size_t index : local.violated(delta.at(key))) {
-        auto &selected = blockingIndices[key];
-        if (selected.exists(index))
-          return {delta, blockingIndices, numSolves, false};
-        feasible = false;
-        selected.insert(index);
-      }
-    }
-    if (feasible) {
-      return {delta, blockingIndices, numSolves, true};
-    }
-  }
-}
-
-/* ************************************************************************* */
 bool IELMTrial::LinearUpdate::checkSolutionValid(
     const IELMState &state, const VectorValues &delta,
     const IndexSetMap &blockingIndices) {
-  for (const auto &[key, manifold] : state.manifolds) {
-    const auto &local = *manifold.linearization();
+  for (const auto &[key, point] : state.points) {
+    const auto &local = *point.tangentSpace();
     if (local.indices().empty()) continue;
     if (!local.violated(delta.at(key)).empty()) return false;
     const auto found = blockingIndices.find(key);
@@ -683,6 +789,7 @@ GaussianFactorGraph IELMTrial::LinearUpdate::buildDampedSystem(
   for (const auto &key_dim : dims) {
     const Key &key = key_dim.first;
     const size_t &dim = key_dim.second;
+    if (!dim) continue;
     const LMCachedModel *item = getCachedModel(dim);
     damped.emplace_shared<JacobianFactor>(key, item->A, item->b, item->model);
   }
@@ -699,6 +806,7 @@ GaussianFactorGraph IELMTrial::LinearUpdate::buildDampedSystem(
     try {
       const Key key = key_vector.first;
       const size_t dim = key_vector.second.size();
+      if (!dim) continue;
       LMCachedModel *item = getCachedModel(dim);
       item->A.diagonal() = sqrtHessianDiagonal.at(key); // use diag(hessian)
       damped.emplace_shared<JacobianFactor>(key, item->A, item->b, item->model);
@@ -729,8 +837,8 @@ VectorValues IELMTrial::LinearUpdate::computeTangentVector(
     if (unconstrainedKeys.exists(key)) {
       tangentVector.insert(key, delta.at(key));
     } else {
-      const auto &manifold = state.manifolds.at(key);
-      VectorValues tv = manifold.toAmbient(xi);
+      const auto &point = state.points.at(key);
+      VectorValues tv = point.toAmbient(xi);
       tangentVector.insert(tv);
     }
   }
@@ -750,34 +858,42 @@ IELMTrial::NonlinearUpdate::NonlinearUpdate(const IELMState &state,
   // Each retractor may update its own cached ConstVarFactors. A worker owns
   // exactly one component; map insertion, diagnostics and delta assembly stay
   // ordered on this thread after all workers have completed successfully.
-  const KeyVector keys = state.manifolds.keys();
-  std::vector<std::optional<IEConstraintManifold>> projected(keys.size());
+  std::optional<VectorValues> metric;
+  for (const auto &[key, point] : state.points)
+    if (point.manifold()->usesVaryingMetric()) {
+      metric = state.computeMetricSigmas(graph);
+      break;
+    }
+  const KeyVector keys = pointKeys(state.points);
+  std::vector<std::optional<IECMPoint>> projected(keys.size());
   std::vector<IERetractionInfo> information(keys.size());
   internal::forIndependentComponents(
       keys.size(), retractionThreads, [&](size_t i) {
         const Key key = keys[i];
-        const auto &manifold = state.manifolds.at(key);
+        const auto &point = state.points.at(key);
         const auto tangent =
-            SubValues(linearUpdate.tangentVector, manifold.values().keys());
+            SubValues(linearUpdate.tangentVector, point.values().keys());
         const auto blocking = linearUpdate.blockingIndicesMap.find(key);
         projected[i] =
-            manifold.retract(tangent,
+            point.retract(tangent,
                              blocking == linearUpdate.blockingIndicesMap.end()
                                  ? std::optional<IndexSet>{}
                                  : blocking->second,
-                             &information[i]);
+                             &information[i],
+            metric && point.manifold()->usesVaryingMetric() ? &*metric
+                                                               : nullptr);
       });
   numRetractionIterations = 0;
   VectorValues retract_delta;
   for (size_t i = 0; i < keys.size(); ++i) {
     const Key key = keys[i];
-    const auto &manifold = state.manifolds.at(key);
-    newManifolds.emplace(key, std::move(*projected[i]));
+    const auto &point = state.points.at(key);
+    newPoints.emplace(key, std::move(*projected[i]));
     numRetractionIterations += information[i].numLMIterations;
     const auto tangent =
-        SubValues(linearUpdate.tangentVector, manifold.values().keys());
+        SubValues(linearUpdate.tangentVector, point.values().keys());
     auto [difference, deviation] =
-        evaluateRetractionDeviation(manifold, newManifolds.at(key), tangent);
+        evaluateRetractionDeviation(point, newPoints.at(key), tangent);
     retractionDeviationRates.push_back(deviation);
     retract_delta.insert(difference);
   }
@@ -809,7 +925,14 @@ IELMTrial::NonlinearUpdate::NonlinearUpdate(const IELMState &state,
 IELMTrial::NonlinearUpdate::NonlinearUpdate(
     const IELMState &state, const IndexSetMap &forcedIndicesMap,
     const NonlinearFactorGraph &graph) {
-  newManifolds = state.manifolds.moveToBoundaries(forcedIndicesMap);
+  std::optional<VectorValues> metric;
+  for (const auto &[key, point] : state.points)
+    if (point.manifold()->usesVaryingMetric()) {
+      metric = state.computeMetricSigmas(graph);
+      break;
+    }
+  newPoints = movePointsToBoundaries(state.points, forcedIndicesMap,
+                                     metric ? &*metric : nullptr);
   newUnconstrainedValues = state.unconstrainedValues();
   computeError(graph, state.error);
 }
@@ -817,11 +940,11 @@ IELMTrial::NonlinearUpdate::NonlinearUpdate(
 /* ************************************************************************* */
 std::pair<VectorValues, double>
 IELMTrial::NonlinearUpdate::evaluateRetractionDeviation(
-    const IEConstraintManifold &manifold,
-    const IEConstraintManifold &new_manifold,
+    const IECMPoint &point,
+    const IECMPoint &newPoint,
     const VectorValues &tangentVector) {
   VectorValues retract_delta =
-      manifold.values().localCoordinates(new_manifold.values());
+      point.values().localCoordinates(newPoint.values());
   auto vec_diff = retract_delta - tangentVector;
   double tangent_vector_norm = tangentVector.norm();
   double retract_deviation_rate;
@@ -838,7 +961,7 @@ IELMTrial::NonlinearUpdate::evaluateRetractionDeviation(
 void IELMTrial::NonlinearUpdate::computeError(const NonlinearFactorGraph &graph,
                                               const double &oldError) {
 
-  newError = IELMState::evaluateGraphError(graph, newManifolds,
+  newError = IELMState::evaluateGraphError(graph, newPoints,
                                             newUnconstrainedValues);
   costChange = oldError - newError;
 }
@@ -865,7 +988,7 @@ void IELMOptimizationDetails::exportFile(const std::string &state_file_path,
              << ",nonlinearCostChange"
              << ",modelFidelity"
              << ",tangent_vector_norm"
-             << ",num_solves_linear"
+             << ",qp_iterations"
              << ",num_solves_retraction"
              << ",avg_retract_deviation_rate"
              << ",max_retract_deviation_rate"
@@ -884,7 +1007,7 @@ void IELMOptimizationDetails::exportFile(const std::string &state_file_path,
                  << "," << trial.nonlinearUpdate.costChange << ","
                  << trial.modelFidelity << ","
                  << trial.linearUpdate.tangentVector.norm() << ","
-                 << trial.linearUpdate.numSolves << ","
+                 << trial.linearUpdate.qpIterations << ","
                  << trial.nonlinearUpdate.numRetractionIterations << ","
                  << VectorMean(trial.nonlinearUpdate.retractionDeviationRates)
                  << ","

@@ -10,8 +10,18 @@ CMC-Opt extends equality-only CM-Opt to manifolds with inequality boundaries and
 - a retraction that can promote blocking inequalities to temporary equalities.
 
 [Component coordinates for the linear step](ComponentCoordinates.md) explains
-the previous global constrained formulation, the local-elimination architecture,
-and the fixed-working-set equivalence proof, including numerical qualifications.
+the equality reduction, global sparse QP, and nonlinear retraction boundary.
+
+## Runtime types and values
+
+[Runtime manifold types and points](../constrained/README.md) share the hierarchy
+`ConstraintManifold` → `IEConstraintManifold` → `EConstraintManifold`, with
+`CMPoint` → `IECMPoint` → `ECMPoint` for values. The equality-only leaf guarantees
+an empty inequality collection. Types own definitions and operations; points own
+ambient identities and numerical state; `CMTangentSpace` owns point-dependent
+geometry. Tangent increments are ordinary vectors. Automatic discovery, manual
+sharing, and compiled implementations use this same model. The linked guide
+covers parameter, factory, point-container, and GTSAM value migration.
 
 ## Source Note
 
@@ -36,12 +46,10 @@ Consequently, the implemented tangent cone uses `Dc(x) B xi <= 0`, and a positiv
 directional derivative identifies an outward step. The local gradient-projection QP uses
 `LinearConstraint::LessEqual` with GTSAM's `ActiveSetSolver`.
 
-GTSAM's working-set multipliers solve `A_active.transpose() * lambda = gradient`;
-for `A*x-b <= 0`, valid inequality multipliers in that internal convention are
-nonpositive. Positive ones release a working-set row in that solver. The local
-projection consumes its returned active rows. Optional LM working-set refinement
-uses `A_active.transpose() * mu = -gradient`, so its valid multipliers are
-nonnegative and a negative multiplier releases a row.
+The selected QP backend owns working-set selection and multiplier calculations.
+CMC consumes its returned active rows and promotes only fully active nonlinear
+blocks during retraction. The global LM QP uses GTSAM's sparse backend by default,
+or the optional native ProxQP backend.
 
 Constraint sigmas are applied once to the raw expression Jacobian. Reading an
 already-whitened equality linearization and attaching the sigma again would
@@ -76,13 +84,13 @@ This is the local component version of the CMC state space in thesis Eq. (4.2), 
 
 Pointers:
 
-- [identifyConnectedComponents](IEOptimizer.cpp#L87)
-- [IEOptimizer::identifyManifolds](IEOptimizer.cpp#L127)
-- [IEConstraintManifold](IEConstraintManifold.h#L25)
+- [identifyConnectedComponent](IEOptimizer.cpp#L81)
+- [IEOptimizer::identifyConnectedComponents](IEOptimizer.cpp#L127)
+- [IECMPoint](IECMPoint.h#L25)
 
-`IEOptimizer::identifyManifolds` builds one [IEConstraintManifold](IEConstraintManifold.h#L25) per connected component. That object is the central mathematical container for the local manifold-with-boundary.
+`IEOptimizer::identifyConnectedComponents` returns separate `types` and `points` collections. It currently builds one immutable `IEConstraintManifold` definition and one [IECMPoint](IECMPoint.h#L25) per connected component. Every point references its type and owns its numerical state and bindings; callers must not assume the collections have matching indices or counts. Explicit construction can already share one type across many points.
 
-## 3) IEConstraintManifold: Equality Basis + Active Set + Cone
+## 3) IECMPoint: Equality Basis + Active Set + Cone
 
 The core CMC-Opt state for one component is:
 
@@ -99,15 +107,15 @@ where:
 
 Pointers:
 
-- [IEConstraintManifold](IEConstraintManifold.h#L25)
-- [IEConstraintManifold::activeIndices](IEConstraintManifold.h#L98)
-- [IEConstraintManifold::identifyActiveConstraints](IEConstraintManifold.cpp#L181)
-- [IEConstraintManifold::constructLinearization](IEConstraintManifold.cpp)
-- [TangentCone](TangentCone.h#L25)
+- [IECMPoint](IECMPoint.h#L25)
+- [IECMPoint::activeIndices](IECMPoint.h#L98)
+- [IEConstraintManifold::identifyActive](IEConstraintManifold.cpp)
+- [IEConstraintManifold::linearize](IEConstraintManifold.cpp)
+- [TangentCone](../constrained/TangentCone.h#L25)
 
 Implementation detail:
 
-- The equality tangent basis is still inherited from the CM-Opt machinery via `e_basis_`.
+- The type owns symbolic equality preparation and its certified constant affine basis. A point’s `CMTangentSpace` references a bound read-only view; nonlinear numerical bases are rebuilt per point. Basis algorithms remain shared with CM-Opt.
 - The new CMC-Opt contribution is the `active_indices_` set plus the `TangentCone` built from linearized active inequalities.
 - Thesis references: active/inactive inequality sets are Eqs. (4.3)-(4.4), and the tangent cone parameterized by the equality basis is Eqs. (4.14)-(4.16).
 
@@ -126,9 +134,9 @@ In code, active inequalities are either:
 
 Pointers:
 
-- [IEConstraintManifold::identifyActiveConstraints](IEConstraintManifold.cpp#L181)
-- [IEConstraintManifold constructor](IEConstraintManifold.h#L55)
-- [IEConstraintManifold::createWithNewValues](IEConstraintManifold.h#L87)
+- [IEConstraintManifold::identifyActive](IEConstraintManifold.cpp)
+- [IEConstraintManifold::point](IEConstraintManifold.cpp)
+- [Type-owned equality preparation](../constrained/README.md#conditioning-and-retraction)
 
 That is the mechanism by which a trial step can enter a new boundary mode, keep an old mode, or rebuild the mode after retraction.
 
@@ -146,11 +154,9 @@ where $B_x$ is the equality tangent basis and $Dg_{\mathcal{A}}(x)$ is the Jacob
 
 Pointers:
 
-- [IEConstraintManifold::constructLinearization](IEConstraintManifold.cpp)
-- [IEConstraintManifold::linearActiveManifoldInequalityConstraints](IEConstraintManifold.cpp#L235)
-- [IEConstraintManifold::linearActiveBaseInequalityConstraints](IEConstraintManifold.cpp#L263)
+- [IEConstraintManifold::linearize](IEConstraintManifold.cpp)
 
-The manifold constructs one [immutable local linearization](IEManifoldLinearization.h) per state. Cone projection and LM working-face checks share its active inequality derivatives. The optimizer queries local geometry directly; obsolete constraint-export methods have been removed.
+The manifold constructs one [immutable local linearization](../constrained/CMTangentSpace.h) per state. Cone projection and global LM QP assembly share its active inequality derivatives.
 
 Thesis reference: Eqs. (4.14)-(4.16) define the tangent cone as `v = B theta` with `K theta >= 0`, where `K = Dg_A(x) B`.
 
@@ -165,11 +171,11 @@ $$
 
 Pointers:
 
-- [TangentCone::project](TangentCone.cpp#L23)
-- [IEConstraintManifold::projectTangentCone](IEConstraintManifold.cpp#L79)
+- [TangentCone::project](../constrained/TangentCone.cpp#L23)
+- [IECMPoint::projectTangentCone](IECMPoint.cpp#L79)
 - [IEOptimizer::projectTangentCone](IEOptimizer.cpp#L185)
 
-`TangentCone::project` solves the convex IQP. `IEManifoldLinearization::project` maps the cone-local blocking set back to original inequality indices for `IEConstraintManifold::projectTangentCone`. `IEOptimizer::projectTangentCone` applies that componentwise across the whole problem.
+`TangentCone::project` solves the convex IQP. `CMTangentSpace::project` maps the cone-local blocking set back to original inequality indices for `IECMPoint::projectTangentCone`. `IEOptimizer::projectTangentCone` applies that componentwise across the whole problem.
 
 Thesis reference: Eq. (4.31) projects a descent direction into the cone for one CMC. Eq. (4.42) applies the same projection componentwise across multiple CMCs. The code generalizes this projection to any trial vector, not only a gradient vector.
 
@@ -181,72 +187,70 @@ Mathematically, these are the active inequalities whose directional derivative w
 
 Pointers:
 
-- [IEConstraintManifold::blockingIndices](IEConstraintManifold.cpp#L121)
-- [IELMState::gradientBlockingIndicesMap](IELMOptimizerState.h#L46)
-- [IELMState::computeGradient](IELMOptimizerState.cpp#L116)
+- [IECMPoint::blockingIndices](IECMPoint.cpp#L121)
+- [IELMTrial::LinearUpdate](IELMOptimizerState.cpp)
 
-Those blocking sets are later passed into the retraction, where they are enforced as equalities.
+For LM, blocking sets come from the global QP solution, not a preliminary
+gradient projection. Only blocks whose every row is active are passed to
+retraction as equalities; partially active blocks retain inequality semantics.
 
 Thesis reference: Eq. (4.45) defines the blocking set as active inequalities whose linearized face is tight for the computed update.
 
 ## 8) LM Linear Step
 
-The LM variant solves a damped local quadratic model with inequality-aware linear constraints. Conceptually it is
+`IELMState::construct` assembles one undamped `gtsam::QpProblem` in the existing
+component equality coordinates. For each LM trial, `LinearUpdate` copies it,
+adds the usual damping factors, and calls GTSAM's sparse `ActiveSetSolver` or
+the optional ProxQP adapter:
 
 $$
-\min_{\delta}
-\frac{1}{2}\|J\delta + r\|^2 + \frac{\lambda}{2}\|D\delta\|^2
-\quad \text{s.t.} \quad
-\delta \in \mathcal{C}_x.
+\min_\xi \frac12\|JB\xi+r\|^2 + \frac\lambda2\|D\xi\|^2,
+\qquad Dc_{\mathcal A}(x)B\xi\le0.
 $$
 
-Pointers:
+Equalities are eliminated by $B$. The QP contains only the currently selected
+boundary blocks, with homogeneous right-hand sides. Inactive inequalities are
+handled by nonlinear retraction, not affine bounds in the QP. Cross-component
+and temporal objective factors remain coupled and sparse.
 
-- [IELMOptimizer](IELMOptimizer.h#L40)
-- [IELMState](IELMOptimizerState.h#L35)
-- [IEManifoldLinearization](IEManifoldLinearization.h)
-- [IELMTrial::LinearUpdate](IELMOptimizerState.cpp#L493)
-- [IELMTrial::LinearUpdate::initialEstimate](IELMOptimizerState.cpp#L555)
-- [IELMTrial::LinearUpdate::checkSolutionValid](IELMOptimizerState.cpp#L600)
+Costs with matching variable scopes are stacked as Jacobian factors. GTSAM's
+`QpCost` must retain that square-root representation, and its sparse solve must
+preserve it through QR elimination. Converting these rank-deficient
+least-squares factors to Hessians and back can lose weak directions before
+active-set handling begins. See [SparseQpValidation.md](SparseQpValidation.md)
+for the required dependency fixes and regression results.
 
-How the code matches the math:
+Equality-only problems can solve the same reduced damped objective directly.
+`IELMParams::linearSolver` defaults to `Automatic`, which selects Gaussian
+elimination only when there are no inequalities at all. Select `Gaussian` to
+require that case, or `QP` to compare the existing QP backends. See
+[EqualityOnlyOptimization.md](../cmopt/EqualityOnlyOptimization.md) for the shared LM
+behavior and bounded G1 timing procedure.
 
-- Each manifold owns one immutable `IEManifoldLinearization`, with active
-  inequality rows in equality-tangent coordinates and original block indices.
-  It supplies local charts, boundary intersections, and dual queries.
-- `LinearUpdate(...)` builds the damped LM system.
-- `initialEstimate(...)` seeds the IQP with blocking constraints coming from the negative gradient.
-- Each selected face matrix $A_i$ defines a component-local kernel $N_i$.
-  `WorkingFace` stores that component's chart. Stateless Gaussian helpers
-  substitute $\delta_i=N_i\eta_i$ into soft costs, including existing damping. GTSAM solves an
-  **unconstrained** Gaussian graph in $\eta$, then the component increments
-  are recovered. The global solve receives no face equations, KKT system,
-  constrained noise, or constrained-solver fallback.
-- With `iqpMaxIterations=0`, the original add-blocks-until-feasible approximation
-  is retained. Optional refinement uses row-level primal active-set steps:
-  boundary line search adds rows, and component-local KKT multiplier solves
-  release rows. Each working-set subproblem uses the same local kernels and
-  unconstrained global solve. Iteration exhaustion or numerical failure rejects
-  the trial. Only fully active blocks become equalities during retraction.
-- Component-local gradient projection still uses GTSAM's QP machinery through
-  `TangentCone::project`. Nonlinear component retractions retain their own
-  feasibility solvers. Neither operation assembles a trajectory-wide QP.
+Zero is a feasible QP starting point. `qpMaxIterations` defaults to 1,000;
+exhaustion or a numerical failure rejects the LM trial. GTSAM can return either
+a full QP optimum or an explicitly requested feasible descent step through
+`qpUseFeasibleStep`. ProxQP supports full solves only, with projected-gradient
+initialization disabled. There is no backend fallback. Extra GTSAM QP
+regularization is disabled because damping is already represented in the costs.
+The predicted reduction is measured using the undamped objective. `qpIterations`
+reports GTSAM working-set iterations or ProxQP total inner iterations; these
+count different operations and neither is a count of numerical factorizations.
 
-For a fixed working set, the reduced LM problem is
+The numerical backend owns the working-set solve. The former active-face basis $N$,
+local face substitution, boundary search, and multiplier loop have been removed
+from GTDynamics. The result is lifted through $B$ and sent to the existing
+component retractors. A contiguous row mapping recovers original constraint
+indices; partially active vector blocks are not promoted wholesale.
 
-$$
-\min_\eta \frac12\|JN\eta+r\|^2
-          +\frac\lambda2\|DN\eta\|^2,
-\qquad N=\operatorname{diag}(N_1,\ldots,N_m).
-$$
+Component-local cone projection remains available to GD and other callers.
+Changing from the old default feasible approximation to a converged QP can
+change steps and nonlinear trajectories even though the tangent-cone model is
+unchanged. See [ComponentCoordinates.md](ComponentCoordinates.md).
 
-Cross-component objective factors remain coupled through $JN$. Replacing
-$DN$ with identity would change LM's metric and is deliberately avoided.
-See [WorkingFace.h](WorkingFace.h) and
-[IELMWorkingSet.h](IELMWorkingSet.h). The optimizer retains component-local
-indices throughout; there is no global cone coordinator or index translator.
-
-Thesis reference: Eq. (4.44) is the CMC Levenberg-Marquardt quadratic subproblem, constrained by the cone coordinates for each CMC.
+To enable ProxQP, install ProxSuite and configure `GTDYNAMICS_WITH_PROXQP=ON`,
+then select `IELMParams::QpBackend::ProxQP` in `qpBackend`. See the
+[installation instructions](../../README.md#optional-sparse-proxqp-backend).
 
 ## 9) Nonlinear Update and Retraction
 
@@ -277,7 +281,7 @@ feasibility tolerance. It is still on the outward side and must contribute an
 active face to cleanup and the next tangent QP. Active-set collection therefore
 uses `constraint->active(values)` rather than `!constraint->feasible(values)`.
 The latter can return a boundary point with an empty active set, causing later
-LM steps to bypass inequality QP refinement entirely. A scalar unilateral-contact
+LM steps to omit that boundary from the tangent QP. A scalar unilateral-contact
 regression checks both the returned boundary point and its tangent cone.
 
 Thesis reference: Eq. (4.26) is the standard CMC metric-projection retraction. Eq. (4.46) is the on-corner retraction that additionally enforces blocking inequalities as equalities. Eq. (4.27) is the cleanup feasibility objective used after the penalty projection.
@@ -291,18 +295,20 @@ inequalities directly, including nonlinear constraints involving multiple keys.
 It does not require an `InequalityModel`, construct a QCQP, or approximate
 nonlinear pose or trajectory equalities by a globally affine manifold.
 
-The component owns the recovery basis and projection geometry. For a known
-constant affine equality graph, set `IEConstraintManifold::Params::affineEqualities`
-to `true`: successor states share the numeric equality basis, avoiding repeated
-linearization and elimination. The default remains `false`, so nonlinear
-manifolds rebuild their numeric basis at each state. This option is a caller
+The type owns symbolic equality preparation and, for a certified constant affine
+equality graph, its local numerical basis. Set
+`IEConstraintManifold::Params::affineEqualities` to `true` to initialize that basis
+once per type and reuse it across independently constructed points and bindings.
+The default remains `false`, so nonlinear points rebuild their numerical basis
+from the type's prepared structure. This option is a caller
 contract about fixed affine equations in Euclidean variables; it is not inferred
 from one Jacobian and does not freeze active inequality faces.
 
-`IEConstraintManifold::projectionMetric()` caches a `TangentSpaceMetric` containing
-recovery maps and Cholesky whitening of `B' W B`. Affine successor states share
-this immutable geometry. Changes to effective prior weights or selected keys
-invalidate the cache; independent components do not share it. The metric follows
+`IECMPoint::projectionMetric()` caches a `TangentSpaceMetric` containing
+recovery maps and Cholesky whitening of `B' W B` within one point's geometry.
+Each new point has a fresh metric cache; repeated queries on that point reuse
+matching weights. Changes to effective prior weights or selected keys invalidate
+the cache without changing the type's equality geometry. The metric follows
 the existing prior sigma conventions, including optional varying sigmas and
 partial priors. Only the target and common trial-length normalization change
 per retraction. Equality factors must remain unchanged during an affine solve.
@@ -359,8 +365,8 @@ Pointers:
 - [IEOptimizer::identifyChangeIndices](IEOptimizer.h#L115)
 - [IEOptimizer::identifyApproachingIndices](IEOptimizer.cpp#L284)
 - [IELMOptimizer::checkModeChange](IELMOptimizer.cpp#L133)
-- [IEConstraintManifold::moveToBoundary](IEConstraintManifold.cpp#L146)
-- [IEManifoldValues::moveToBoundaries](IEConstraintManifoldUtils.cpp#L25)
+- [IECMPoint::moveToBoundary](IECMPoint.cpp#L146)
+- [movePointsToBoundaries](IECMPoints.cpp)
 - [BarrierRetractor::moveToBoundary](BarrierRetractor.cpp)
 
 This is where CMC-Opt moves from a purely smooth local method to a boundary-mode method.
@@ -379,7 +385,7 @@ The full LM loop is:
 
 Pointers:
 
-- [IELMOptimizer::optimizeManifolds](IELMOptimizer.cpp#L31)
+- [IELMOptimizer::optimize](IELMOptimizer.cpp#L31)
 - [IELMOptimizer::iterate](IELMOptimizer.cpp#L73)
 - [IELMOptimizer::checkModeChange](IELMOptimizer.cpp#L133)
 - [IELMState::fromLastIteration](IELMOptimizerState.cpp#L36)
@@ -405,7 +411,7 @@ Pointers:
 - [IEGDTrial](IEGDOptimizer.h#L83)
 - [IEGDOptimizer](IEGDOptimizer.h#L124)
 - [IEGDState::computeDescentDirection](IEGDOptimizer.cpp#L51)
-- [IEGDTrial::computeNewManifolds](IEGDOptimizer.cpp#L93)
+- [IEGDTrial::computeNewPoints](IEGDOptimizer.cpp)
 - [IEGDOptimizer::iterate](IEGDOptimizer.cpp#L175)
 - [IEGDOptimizer::checkModeChange](IEGDOptimizer.cpp#L287)
 
@@ -428,8 +434,8 @@ Thesis reference: metric retractions are written generically in Eq. (5.12), with
 If you want to trace the math in code order, read these files in this order:
 
 1. [IEOptimizer.h](IEOptimizer.h#L31) and [IEOptimizer.cpp](IEOptimizer.cpp#L85)
-2. [IEConstraintManifold.h](IEConstraintManifold.h#L25) and [IEConstraintManifold.cpp](IEConstraintManifold.cpp#L181)
-3. [TangentCone.h](TangentCone.h#L25) and [TangentCone.cpp](TangentCone.cpp#L23)
+2. [IECMPoint.h](IECMPoint.h#L25) and [IECMPoint.cpp](IECMPoint.cpp)
+3. [TangentCone.h](../constrained/TangentCone.h#L25) and [TangentCone.cpp](../constrained/TangentCone.cpp#L23)
 4. [IELMOptimizerState.h](IELMOptimizerState.h#L35) and [IELMOptimizerState.cpp](IELMOptimizerState.cpp#L493)
 5. [IERetractor.h](IERetractor.h) and [IERetractor.cpp](IERetractor.cpp)
 6. [IELMOptimizer.h](IELMOptimizer.h#L40) and [IELMOptimizer.cpp](IELMOptimizer.cpp#L31)
@@ -437,14 +443,27 @@ If you want to trace the math in code order, read these files in this order:
 
 ## 15) Relation to CM-Opt
 
-CMC-Opt reuses the equality-manifold machinery from CM-Opt and adds active sets, tangent cones, and boundary-aware retraction. For the equality-only side, see [../cmopt/README.md](../cmopt/README.md).
+CMC and the equality-only optimizers now share runtime definitions, point
+values, discovery, recovery, basis preparation, retraction interfaces, and
+`CMCostFactor`. The old equality-only value representation has been
+removed. GTSAM LM/Gauss–Newton/Dogleg wrappers and both hand-written LM loops
+remain available; this migration does not merge their optimization algorithms.
+The shared cost wrapper records original-argument-to-local-slot connections;
+points own immutable ambient bindings, and costs retain their original ordered
+keys and expressions. `recoverSlot` supplies current values and recovery
+Jacobians without scanning every variable in a point. Connected bindings are
+checked when evaluating the wrapper, including after replacement in
+`gtsam::Values`.
+For equality-only construction and retraction choices, see
+[../cmopt/README.md](../cmopt/README.md).
 
 
 ## Shared affine projection for AL and Barrier retraction
 
-`IEConstraintManifold` owns the equality basis. With
-`IEConstraintManifold::Params::affineEqualities = true`, successive states reuse
-that numeric basis and its projection-metric cache. This is an explicit contract
+`CMTangentSpace` holds a read-only equality basis view. With
+`IEConstraintManifold::Params::affineEqualities = true`, the type owns a numerical
+basis shared across independent points. Projection-metric caches remain local to
+each point. This is an explicit contract
 for affine equalities in Euclidean variables; nonlinear manifolds continue to
 rebuild their bases.
 
@@ -488,3 +507,12 @@ blocking faces. `numALSolveCalls`, `numPenaltySolveCalls`, `numFeasibleTrials`, 
 
 The hierarchical CMC retractor and CM-only retractors are not converted to
 reduced solves by this change. Nonlinear finite recovery remains future work.
+
+### Shared retraction infrastructure
+
+`IERetractor` and `IERetractorCreator` extend the common
+[`CMRetractor` contracts](../constrained/CMRetractor.h).
+The common layer prepares against `CMPoint`, returns ambient values, binds metric
+keys, and isolates mutable workspaces. Blocking rows, boundary moves, and IE
+solver settings remain in `cmcopt`. See the
+[ownership and interface guide](../constrained/README.md#shared-retraction-policies-and-workspaces).

@@ -17,10 +17,13 @@
 
 #pragma once
 
-#include <gtdynamics/cmcopt/IEConstraintManifold.h>
+#include <gtdynamics/cmcopt/IECMPoint.h>
 #include <gtdynamics/cmcopt/IEOptimizer.h>
 #include <gtdynamics/utils/GraphUtils.h>
 #include <gtsam/constrained/ConstrainedOptimizer.h>
+#include <gtsam/constrained/QpProblem.h>
+
+#include <limits>
 
 namespace gtdynamics {
 using namespace gtsam;
@@ -33,7 +36,7 @@ struct IELMParams;
 /** State corresponding to each LM iteration. */
 struct IELMState {
 public:
-  IEManifoldValues manifolds;
+  IECMPoints points;
   Values values;
   KeySet unconstrainedKeys;
   double error = 0;
@@ -42,23 +45,37 @@ public:
   size_t iterations = 0;
   size_t totalInnerIterations = 0;
   VectorValues gradient;
-  IndexSetMap gradientBlockingIndicesMap;  // blocking indices map by neg grad
   GaussianFactorGraph::shared_ptr baseLinear;
-  GaussianFactorGraph::shared_ptr linearManifoldGraph;
+  GaussianFactorGraph::shared_ptr linearPointGraph;
+  /// Common compacted objective, independent of the selected linear solver.
+  GaussianFactorGraph reducedObjective;
+  bool equalityOnly = true;
+  double linearizationSeconds = 0;
+  /// Constrained states pack the undamped objective and active rows here.
+  /// Equality-only states leave it empty until a QP trial is requested.
+  QpProblem tangentQp;
+  /// Contiguous QP rows belonging to one original nonlinear constraint block.
+  struct QpConstraintBlock {
+    Key component;
+    size_t constraint;
+    size_t firstRow;
+    size_t numRows;
+  };
+  std::vector<QpConstraintBlock> qpConstraintBlocks;
   /// Default constructor.
   IELMState() {}
 
   /// Constructor.
-  IELMState(const IEManifoldValues &_manifolds,
+  IELMState(const IECMPoints &componentPoints,
             const Values &_unconstrained_values,
             const NonlinearFactorGraph &graph,
-            const NonlinearFactorGraph &manifold_graph, const double &_lambda,
+            const NonlinearFactorGraph &pointGraph, const double &_lambda,
             const double &_lambdaFactor, size_t _iterations = 0);
 
   /// Initialize the new state from the result of previous iteration.
   static IELMState fromLastIteration(const IELMIterationDetails &iter_details,
                                      const NonlinearFactorGraph &graph,
-                                     const NonlinearFactorGraph &manifold_graph,
+                                     const NonlinearFactorGraph &pointGraph,
                                      const LevenbergMarquardtParams &params);
 
   /// Values of unconstrained variables.
@@ -68,7 +85,7 @@ public:
   Values baseValues() const;
 
   static double evaluateGraphError(const NonlinearFactorGraph &graph,
-                                   const IEManifoldValues &_manifolds,
+                                   const IECMPoints &componentPoints,
                                    const Values &_unconstrained_values);
 
   /// Compute the hessian diagonal of the linearized graph. It is used to
@@ -76,15 +93,11 @@ public:
   VectorValues computeMetricSigmas(const NonlinearFactorGraph &graph) const;
 
 protected:
-  static Values allValues(const IEManifoldValues &manifolds,
+  static Values allValues(const IECMPoints &points,
                           const Values &unconstrainedValues);
 
   void construct(const NonlinearFactorGraph &graph,
-                 const NonlinearFactorGraph &manifold_graph);
-
-
-  /// Compute gradient and identify the blocking constraints by neg grad.
-  void computeGradient(const NonlinearFactorGraph &manifold_graph);
+                 const NonlinearFactorGraph &pointGraph);
 };
 
 /** Trial for LM inner iteration with certain lambda setting. */
@@ -100,8 +113,10 @@ struct IELMTrial {
   IELMTrial(const IELMState &state, const NonlinearFactorGraph &graph,
             const IndexSetMap &forcedIndicesMap);
 
+  double retractionSeconds = 0;
+
   struct LinearUpdate {
-    double lambda;
+    double lambda = 0;
     IndexSetMap blockingIndicesMap;
     VectorValues delta;
     VectorValues tangentVector;
@@ -109,14 +124,20 @@ struct IELMTrial {
     double newError = 0;
     double costChange = 0;
     bool solveSuccessful = 0;
-    size_t numSolves = 0; // number of solving linear systems
+    std::string failureReason;
+    /// Main GTSAM working-face solves; excludes initialization projections.
+    size_t qpIterations = 0;
+    double linearSolveSeconds = 0;
+    size_t gaussianSolves = 0;
+    size_t qpSolves = 0;
 
     /** Default constructor. */
     LinearUpdate() {}
 
     /** Compute a damped LM step and its blocking inequality constraints.
-     * First find a feasible step, then optionally refine its working set.
-     * Every global solve uses soft costs in local working-face coordinates.
+     * Equality-only problems can use a direct damped Gaussian solve.
+     * QP trials use the selected backend and may request feasible descent.
+     * Equality constraints have already been eliminated by B.
      * Lift the result to ambient tangent coordinates and record the predicted
      * reduction in the undamped cost model.
      */
@@ -126,15 +147,6 @@ struct IELMTrial {
     /// Construct a zero step for a boundary-mode change.
     static LinearUpdate zero(const IELMState &state);
 
-    /** Find a feasible step by adding blocking blocks to the initial working
-     * set from the projected negative gradient. Each solve uses local face
-     * coordinates; this approximation does not release faces to certify a QP
-     * optimum. Returns [delta, blockingIndices, numSolves, solveSuccessful].
-     */
-    static std::tuple<VectorValues, IndexSetMap, size_t, bool> initialEstimate(
-        const GaussianFactorGraph &quadraticCost, const IELMState &state,
-        const LevenbergMarquardtParams &params);
-
     /** Check directional feasibility and selected-face tightness in component
      * coordinates. This check does not certify QP stationarity or optimality.
      */
@@ -143,16 +155,6 @@ struct IELMTrial {
                                    const IndexSetMap &blockingIndices);
 
    protected:
-    /** Refine delta with component-local faces and unconstrained global solves.
-     * Updates delta, blockingIndices, numSolves, and solveSuccessful. Numerical
-     * failure, infeasible initialization, or iteration exhaustion sets
-     * solveSuccessful to false.
-     */
-    void refineIQPStep(const GaussianFactorGraph &dampedSystem,
-                       const IELMState &state, IndexSetMap &blockingIndices,
-                       const LevenbergMarquardtParams &params,
-                       size_t maxIterations);
-
     /** Retain the working set, lift delta, and record undamped cost reduction.
      */
     void recordSolution(const IELMState &state,
@@ -182,10 +184,10 @@ struct IELMTrial {
   };
 
   struct NonlinearUpdate {
-    IEManifoldValues newManifolds;
+    IECMPoints newPoints;
     Values newUnconstrainedValues;
-    double newError;
-    double costChange;
+    double newError = std::numeric_limits<double>::infinity();
+    double costChange = -std::numeric_limits<double>::infinity();
     size_t numRetractionIterations =
         0;  // total number of iterations in LM opt.
     std::vector<double> retractionDeviationRates;
@@ -194,7 +196,7 @@ struct IELMTrial {
     /** Default constructor. */
     NonlinearUpdate() {}
 
-    /** Compute the new manifolds using the linear update delta and blocking
+    /** Compute the new points using the linear update delta and blocking
      * indices. */
     NonlinearUpdate(const IELMState &state, const LinearUpdate &linearUpdate,
                     const NonlinearFactorGraph &graph,
@@ -207,8 +209,8 @@ struct IELMTrial {
                       const double &oldError);
 
     static std::pair<VectorValues, double> evaluateRetractionDeviation(
-        const IEConstraintManifold &manifold,
-        const IEConstraintManifold &new_manifold,
+        const IECMPoint &point,
+        const IECMPoint &newPoint,
         const VectorValues &tangentVector);
   };
 
@@ -221,10 +223,10 @@ public:
 
   // decision making
   IndexSetMap forcedIndicesMap;
-  double modelFidelity;
-  bool stepIsSuccessful;
-  bool stopSearchingLambda;
-  double trialTime;
+  double modelFidelity = -std::numeric_limits<double>::infinity();
+  bool stepIsSuccessful = false;
+  bool stopSearchingLambda = false;
+  double trialTime = 0;
 
   /// Update lambda for the next trial/state.
   void setNextLambda(double &new_lambda, double &newLambdaFactor,

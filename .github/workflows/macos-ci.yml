@@ -97,7 +97,7 @@ jobs:
         shell: bash
         run: |
           set -e 
-          git clone https://github.com/borglab/gtsam.git /tmp/gtsam_source
+          git clone --branch develop https://github.com/borglab/gtsam.git /tmp/gtsam_source
           cd /tmp/gtsam_source
           mkdir build && cd $_
           if [ "${{ matrix.build_type }}" = "Release" ]; then

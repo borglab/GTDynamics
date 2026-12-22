@@ -182,7 +182,6 @@ IERetractorParams::shared_ptr GetNominalRetractorParams() {
 /* ************************************************************************* */
 IEConstraintManifold::Params::shared_ptr GetIECMParamsSP() {
   auto iecm_params = std::make_shared<IEConstraintManifold::Params>();
-  iecm_params->equalityBasisBuildFromScratch = false;
   iecm_params->retractorCreator =
       std::make_shared<Vision60MultiPhaseBarrierRetractorCreator>(
           vision60_multi_phase, GetNominalRetractorParams(), false);
@@ -193,7 +192,6 @@ IEConstraintManifold::Params::shared_ptr GetIECMParamsSP() {
 /* ************************************************************************* */
 IEConstraintManifold::Params::shared_ptr GetIECMParamsCR() {
   auto iecm_params = std::make_shared<IEConstraintManifold::Params>();
-  iecm_params->equalityBasisBuildFromScratch = false;
   auto retractor_params_cr = GetNominalRetractorParams();
   retractor_params_cr->useVaryingSigma = true;
   retractor_params_cr->metricSigmas = std::make_shared<VectorValues>();
@@ -214,7 +212,7 @@ IELMParams NominalIELMParams() {
   ie_params.lmParams.setLinearSolverType("SEQUENTIAL_QR");
   ie_params.lmParams.setlambdaUpperBound(1e10);
   // ie_params.lmParams.lambdaInitial = 1e-6;
-  ie_params.iqpMaxIterations = 100;
+  ie_params.qpMaxIterations = 100;
   ie_params.showActiveConstraints = true;
   ie_params.activeConstraintsGroupedAsCategories = true;
   return ie_params;

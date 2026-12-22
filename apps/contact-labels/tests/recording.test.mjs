@@ -38,12 +38,9 @@ test("three distinct 20-second SSIO windows, attribution, and registered app", (
   assert(apps.some((a) => a.id === "contact-labels"));
   const kinematics = apps.findIndex((app) => app.title === "Kinematics");
   assert.equal(apps[kinematics + 1].title, "Interpolation");
-  assert.equal(apps.at(-6).title, "Kinodynamics");
-  assert.equal(apps.at(-5).title, "Arm Physics");
-  assert.equal(apps.at(-4).title, "RNEA");
-  assert.equal(apps.at(-3).title, "ABA");
-  assert.equal(apps.at(-2).title, "Motion Planning");
-  assert.equal(apps.at(-1).title, "SCATE UR5");
+  assert.deepEqual(apps.filter(app => !app.parentTab).slice(-7).map(app => app.title), [
+    "Kinodynamics", "Arm Physics", "RNEA", "ABA", "Motion Planning", "SCATE", "CAST: A Collaborative Construction Application of STEAP",
+  ]);
 });
 for (const r of records) {
   test(`${r.id}: labels, windows, contact frames, and privileged provenance`, () => {
