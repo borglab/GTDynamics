@@ -6,7 +6,7 @@ Run `npm run dev` from `apps` and open [Arm Physics](http://localhost:3000/arm-p
 
 The 16 steps introduce a three-joint arm, twists and accelerations in moving
 frames, wrench balance, action–reaction and torque projection. Select a
-square to inspect the corresponding GTDynamics factor and its residual.
+square to inspect the equality that the GTDynamics factor imposes on its variables.
 
 The opening graph has 18 physical factors. The second step adds 13 unary
 constraints to illustrate one choice of boundary and input values. Both

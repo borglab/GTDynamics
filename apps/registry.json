@@ -9,19 +9,19 @@
   {
     "id": "arm-physics",
     "title": "Arm Physics",
-    "description": "Build the GTDynamics factor graph for a three-joint arm. Inspect the motion and wrench equations shared by inverse and forward dynamics.",
+    "description": "The GTDynamics factor graph for a three-joint arm relates the motion of adjacent links to the wrenches transmitted at each joint.",
     "tag": "Rigid-body physics"
   },
   {
     "id": "rnea",
     "title": "RNEA",
-    "description": "Derive the recursive Newton–Euler algorithm by conditioning and eliminating a GTDynamics factor graph, then evaluate the DAG on a three-joint arm.",
+    "description": "The recursive Newton–Euler algorithm computes motor torques for a prescribed motion by propagating accelerations outward and wrenches inward.",
     "tag": "Inverse dynamics"
   },
   {
     "id": "aba",
     "title": "ABA",
-    "description": "Compute joint accelerations from torques by eliminating distal links, updating articulated inertia and evaluating the forward dynamics DAG.",
+    "description": "The articulated-body algorithm accounts for the inertia of downstream links when computing joint accelerations from motor torques.",
     "tag": "Forward dynamics"
   },
   {

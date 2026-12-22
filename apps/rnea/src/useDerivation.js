@@ -37,8 +37,9 @@ export function useDerivation(lesson, forward, sampleIndex) {
     if (!current.value || !interactive.value) return lesson.value.equation;
     if (forward) return forward.explain(current.value, running.value)[0];
     const { kind, i } = current.value.factor;
-    return { balance: i === 3 ? 'distal' : 'incoming', equivalence: 'reaction',
-      prior: 'base', torque: 'torque', acceleration: 'acceleration' }[kind];
+    if (kind === 'balance') return i === 3 ? 'distal' : 'incoming';
+    if (kind === 'torque') return 'assign-torque';
+    return kind === 'prior' ? 'base' : kind;
   });
   const explanation = computed(() => {
     if (!current.value || !interactive.value) return lesson.value.text;
@@ -47,20 +48,21 @@ export function useDerivation(lesson, forward, sampleIndex) {
     const name = label(key);
     if (running.value) {
       switch (kind) {
-        case 'prior': return 'The joint accelerations are inputs. The base is fixed, so its twist derivative is zero. Gravity enters each link balance as a force.';
-        case 'acceleration': return 'Carry ' + label('A'+(i-1)) + ' into link ' + i + ' and add the joint acceleration and velocity bracket. The Robot view shows physical COM and angular acceleration.';
-        case 'balance': return i === 3 ? 'Begin the backward pass at the free tip. The elbow supplies the forearm’s inertial demand minus gravity.' :
-          'Subtract the child reaction ' + label('R'+(i+1)) + ' and gravity from link ' + i + '’s inertial demand.' + (i === 2 ? ' Subtract the applied wrench here too.' : '');
-        case 'equivalence': return 'Transfer the wrench on link ' + i + ' to its parent’s center of mass and reverse its sign. This is the reaction ' + name + '.';
-        case 'torque': return 'Project ' + label('F'+i) + ' onto the joint screw to obtain ' + name + '. The linear part of the screw accounts for the offset between hinge and center of mass.';
+        case 'prior': return 'The fixed base has zero twist derivative. We account for gravity through the gravitational wrench on each link.';
+        case 'acceleration': return 'To compute ' + name + ', we express ' + label('A'+(i-1)) + ' in the frame of link ' + i + ' and add the joint acceleration along the screw and the velocity bracket. The Robot view shows angular and COM accelerations.';
+        case 'balance': return i === 3
+          ? 'Since the tip is free, only the elbow and gravity exert wrenches on the forearm. Their sum must equal the inertial wrench D₃.'
+          : 'The joint must supply the part of the inertial wrench on link ' + i + ' that remains after subtracting the reaction ' + label('R'+(i+1)) + (i === 2 ? ', gravity and the external load.' : ' and gravity.');
+        case 'equivalence': return 'Once we express ' + label('F'+i) + ' in the parent frame at its center of mass, the reaction ' + name + ' is its negative.';
+        case 'torque': return 'Projecting ' + label('F'+i) + ' onto the joint screw gives ' + name + ', including the moment due to the offset between the hinge and the center of mass.';
       }
     }
     switch (kind) {
-      case 'torque': return 'Only the torque factor touches ' + name + '. Move its row and the torque column to the next pivot. The other block in that row gives the arrow from ' + label('F'+i) + '.';
-      case 'equivalence': return 'Only the action–reaction factor still touches ' + name + '. The assignment will transform the child wrench into the parent frame and reverse its sign.';
-      case 'balance': return 'The remaining balance factor determines ' + name + ' from the link acceleration' + (i === 3 ? ' alone. There is no distal reaction at the free tip.' : ' and the next joint’s reaction. Each becomes a parent in the DAG.');
-      case 'acceleration': return 'With the wrenches eliminated, the acceleration factor is the only square touching ' + name + '. Keep the dependence on ' + label('A'+(i-1)) + ' and the root input ' + label('a'+i) + '.';
-      case 'prior': return 'The fixed-base constraint gives A₀ ← 0. This last pivot has no input blocks to its right, so back-substitution will begin here. The directed graph is complete.';
+      case 'torque': return 'Since ' + name + ' occurs only in the torque factor, we can express it in terms of ' + label('F'+i) + ' without changing any other equation.';
+      case 'equivalence': return 'The action–reaction constraint is the only remaining equation for ' + name + '. It relates this reaction to the child wrench ' + label('F'+i) + ' through the transpose of the twist transform.';
+      case 'balance': return 'The balance of link ' + i + ' determines ' + name + ' from ' + label('A'+i) + (i === 3 ? ' alone because the tip is free.' : ' and the reaction ' + label('R'+(i+1)) + ' at the next joint.');
+      case 'acceleration': return 'Once the wrenches are eliminated, only the acceleration factor contains ' + name + '. The resulting assignment depends on the parent twist derivative ' + label('A'+(i-1)) + ' and the prescribed joint acceleration ' + label('a'+i) + '.';
+      case 'prior': return 'The last row fixes A₀ at zero. Since this assignment has no inputs, it is the first one we evaluate during back-substitution.';
     }
   });
 

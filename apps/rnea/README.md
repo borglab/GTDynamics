@@ -23,7 +23,7 @@ through the explanation. M starts or pauses the prescribed motion. Keys 1–3
 change playback speed without changing the dynamics. Drag the arm view to
 orbit and scroll to zoom.
 
-Select a labeled square to inspect the variables, residual and GTDynamics
+Select a labeled square to inspect the constraint, its variables and the GTDynamics
 builder call. **All 31 factors** opens the complete one-slice graph.
 
 ## From the model to the algorithm
@@ -89,13 +89,13 @@ remaining equation is linear in the unknowns. Four twist derivatives and
 six wrenches have six components each, and the three torques are scalars.
 The 63 independent scalar equalities fix all 63 components.
 
-The reference stacks the GTDynamics residuals at zero and their unscaled
-Jacobian blocks to form `Ax = b`. The residuals are affine, so this assembly is
-exact. Eigen’s column-pivoted Householder QR solves the square system in the
-original layout, independently of the RNEA ordering. The exporter requires
-rank 63, checks the infinity norm of `Ax − b` against 1e-10 and verifies
-all 31 original factor residuals against 1e-9 in their physical units.
-There is no cost function or iterative optimization.
+The reference stacks the linear constraints `Aᵢx = bᵢ` in graph order.
+Evaluating each constraint at zero gives the constant term `−bᵢ` and the
+unscaled Jacobian blocks of `Aᵢ`. Eigen’s column-pivoted Householder QR solves
+the square system independently of the RNEA ordering. The exporter requires
+rank 63 and checks that the infinity norm of `Ax − b` is at most 1e-10.
+It also checks every component of the 31 original constraints to a tolerance
+of 1e-9 in physical units.
 
 [The browser walkthrough](src/elimination.js) builds each assignment from
 the remaining factor scopes, then evaluates the completed DAG in reverse

@@ -49,7 +49,7 @@ function solve({ factor, parents }, values, bodies, state, gravity) {
   if (factor.kind === 'prior') return [new Vector3(), new Vector3()];
   const j = factor.i - 1, link = links[j], b = bodies[j], p = bodies[j-1] ?? base;
   const local = b.rotation.clone().invert(), offset = b.com.clone().sub(p.com);
-  const w = rotate(b.omega, local), u = rotate(b.comVelocity, local);
+  const w = rotate(b.omega, local), v = rotate(b.comVelocity, local);
   const s = link.axis, l = cross(s, link.com);
   const [first, second] = parents.map(k => values[k]);
   switch (factor.kind) {
@@ -59,7 +59,7 @@ function solve({ factor, parents }, values, bodies, state, gravity) {
       return [
         rotate(alpha, local).addScaledVector(s, second).addScaledVector(cross(w, s), state.v[j]),
         rotate(linear, local).addScaledVector(l, second)
-          .addScaledVector(cross(u, s).add(cross(w, l)), state.v[j]),
+          .addScaledVector(cross(v, s).add(cross(w, l)), state.v[j]),
       ];
     }
     case 'balance': {
@@ -67,7 +67,7 @@ function solve({ factor, parents }, values, bodies, state, gravity) {
       const lever = rotate(b.point.clone().sub(b.com), local);
       const moment = first[0].clone().multiply(link.inertia)
         .add(cross(w, w.clone().multiply(link.inertia))).sub(cross(lever, external));
-      const force = first[1].clone().add(cross(w, u))
+      const force = first[1].clone().add(cross(w, v))
         .add(rotate(new Vector3(0, 0, gravity), local)).multiplyScalar(link.mass).sub(external);
       if (second) { moment.sub(second[0]); force.sub(second[1]); }
       return [moment, force];

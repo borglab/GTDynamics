@@ -12,42 +12,45 @@ export const pivots = order.map((key, j) => ({
 const step = (phase, title, text, equation, factor = 'acceleration') =>
   ({ phase, title, text, equation, factor, view: 'path', link: 0 });
 
-export const lessons = tutorial(['Conditioning', 'Articulated inertia', 'Elimination', 'Evaluate DAG'], [
+export const lessons = tutorial(['Conditioning', 'Articulated inertia', 'Elimination', 'Back-substitution'], [
   [
-    step('known', 'From torque to acceleration', 'Fix the 15 blue variables, including the poses and twists from kinematics. Keep the three purple motor torques as inputs. Joint accelerations are now unknown. Drive replays the unloaded RNEA torques with gravity. Turn it off for zero torque.', 'aba-known', 'torque'),
-    step('conditioned', 'A different linear system', 'The same 63 equations now have three torque inputs u. Their purple columns stay on the right. We need a pivot for each joint acceleration, but its coefficient in the torque row starts at zero. Reordering alone cannot create that pivot.', 'aba-system', 'torque'),
+    step('known', 'Forward dynamics inputs', 'We seek the joint accelerations for prescribed motor torques u. With Drive enabled, the inputs are the RNEA torques for the unloaded arm under gravity. Disabling Drive sets all three torques to zero.', 'aba-known', 'torque'),
+    step('conditioned', 'The torque equations', 'The torque equation τᵢ = SᵢᵀFᵢ contains no joint acceleration, so reordering the 63 equations cannot produce a pivot for q̈ᵢ in this row. We first substitute for Fᵢ and Aᵢ.', 'aba-system', 'torque'),
   ],
   [
-    step('inertia', 'Fold a subtree into one link', 'At the tip, the incoming wrench is the link inertia times its twist derivative plus a bias wrench. Farther up the chain, the same relation includes every moving descendant. Its matrix is the articulated-body inertia. The bias includes velocity effects, gravity and external forces.', 'aba-inertia', 'balance'),
-    step('pivot', 'Expose the joint inertia', 'Substitute the wrench and acceleration equations into the torque constraint. The coefficient of joint acceleration is now d, the apparent inertia about this joint. Dividing by d gives an assignment in terms of the parent acceleration and motor commands.', 'aba-pivot', 'torque'),
-    step('transfer', 'Pass the reduced inertia inward', 'Substitute the joint assignment into the reaction equation. The rank-one subtraction accounts for the joint’s freedom to accelerate. Transform this reduced inertia and its bias to the parent and add them to the parent balance. Repeat toward the base.', 'aba-reduce', 'equivalence'),
+    step('inertia', 'Articulated inertia', 'The articulated inertia Iᵢᴬ relates the wrench Fᵢ to the twist derivative Aᵢ after we eliminate the downstream joints. At the tip it equals the forearm inertia G₃. The bias pᵢᴬ includes velocity effects, gravity and loads.', 'aba-inertia', 'balance'),
+    step('pivot', 'Joint inertia', 'After substitution, the coefficient of q̈ᵢ is the joint inertia dᵢ. Projecting the bias wrench onto the joint screw gives the torque we subtract from τᵢ to obtain the effective torque τ̃ᵢ.', 'aba-pivot', 'torque'),
+    step('transfer', 'Inertia at the parent link', 'Eliminating q̈ᵢ from the reaction equation reduces the inertia transmitted to the parent because the joint can accelerate. The reaction also depends on τᵢ through the updated bias wrench.', 'aba-reduce', 'equivalence'),
   ],
   [
-    step('build', 'Eliminate from tip to base', 'At each joint eliminate F, A, q̈ and R in that order. Each pivot gives an assignment. Substitute it into the remaining rows. The torque columns stay last because the motors supply those values when we run the DAG.', 'aba-order', 'balance'),
-    step('ready', 'The complete forward DAG', 'The purple roots are motor commands. Follow the dashed arrows from τ₃ to see how the elbow affects the other joints. All 13 assignments are ready. The dimmed wrenches Fᵢ and Rᵢ have no outgoing arrows. We can skip all six during evaluation.', 'aba-rule'),
+    step('build', 'ABA elimination order', 'Starting at the tip, we eliminate Fᵢ, Aᵢ, q̈ᵢ and Rᵢ at each joint. Substituting each assignment into the remaining equations keeps the torque inputs explicit in the last three columns.', 'aba-order', 'balance'),
+    step('ready', 'Acceleration dependencies', 'The directed acyclic graph (DAG) contains 13 assignments. Since none of the accelerations depend on the six dimmed wrench assignments, evaluating the other seven suffices.', 'aba-rule'),
   ],
   [
-    step('run', 'Back-substitute toward the tip', 'Supply the three torques and start at the fixed base. At each joint, compute the joint acceleration and then the link acceleration. These seven assignments give all the accelerations. Toggle Drive to reuse the same DAG with different commands.', 'aba-evaluate'),
-    step('solved', 'Check the accelerations', 'Compare the DAG against direct QR. With Drive and Gravity on and no load, ABA recovers the prescribed RNEA accelerations. Change one input to explore the instantaneous response at the same angles and rates.', 'aba-system'),
+    step('run', 'Back-substitution', 'Given the parent’s twist derivative, we can compute the joint acceleration and then the child’s twist derivative. This recursion starts at the fixed base and ends at the tip.', 'aba-evaluate'),
+    step('solved', 'Joint accelerations and direct QR', 'The table compares ABA with a direct QR solve at the selected angles and rates. With Drive and Gravity enabled and the load off, ABA recovers the accelerations prescribed in RNEA.', 'aba-system'),
   ],
 ]);
 
 export function explain({ key, factor }, running) {
   const i = factor.i, p = i - 1;
   if (key === 'A0') return ['base', running
-    ? 'The base is fixed. Its zero acceleration starts back-substitution.'
-    : 'The last remaining equation fixes the base. All inward inertia and bias updates are complete. The DAG is ready to evaluate.'];
+    ? 'Since the base is fixed, the parent twist derivative in the equation for joint 1 is A₀ = 0.'
+    : 'The last constraint fixes the base derivative A₀ at zero. This assignment has no inputs, so back-substitution begins here.'];
   switch (key[0]) {
     case 'F': return ['aba-inertia',
-      'Isolate the incoming wrench at link ' + i + '. Substitute this balance into the torque and action–reaction rows. ' + (i === 3 ? 'Here the articulated inertia is just the forearm inertia.' : 'The balance already includes the downstream articulated inertia.')];
+      'The balance of link ' + i + ' gives an expression for the incoming wrench that we substitute into the torque and reaction equations. ' +
+      (i === 3 ? 'At the tip, only the forearm contributes inertia.' : 'The articulated inertia and bias include the links beyond this joint.')];
     case 'A': return ['aba-motion', running
-      ? 'Combine the motion inherited from link ' + p + ', the velocity bracket and the joint acceleration to recover the twist derivative of link ' + i + '.'
-      : 'Substitute the acceleration constraint into the torque and reaction rows. The torque row now contains the scalar pivot d = Sᵀ Iᴬ S. Select the new diagonal candidate in the matrix to inspect it.'];
+      ? 'The twist derivative of link ' + i + ' combines the motion of link ' + p + ' with the velocity bracket and the contribution from the joint acceleration we just computed.'
+      : 'Substituting the twist derivative into the torque and reaction equations gives the torque equation a nonzero coefficient dᵢ for joint acceleration.'];
     case 'a': return ['aba-rule', running
-      ? 'Use the stored joint equation and the known parent acceleration to obtain the acceleration of joint ' + i + '.'
-      : 'Divide the torque equation by the joint inertia d. Keep the parent acceleration and torque inputs as dependencies. Substituting this assignment into the reaction removes one direction of inertia.'];
+      ? ['The bias wrench at joint 1 depends on τ₂ and τ₃. Its projection enters the effective torque τ̃₁, which explains the three torque inputs to this assignment.',
+         'At joint 2, the effective torque τ̃₂ depends on τ₂ and on the contribution of τ₃ to the bias wrench. The parent motion enters through A₁.',
+         'At the tip, τ₃ is the only direct torque input. The other torques affect the acceleration of joint 3 through the parent twist derivative A₂.'][i - 1]
+      : 'Dividing the torque equation by dᵢ gives an expression for joint acceleration in terms of the parent motion and motor torques. We substitute this expression into the reaction equation.'];
     case 'R': return ['aba-reduce', i === 1
-      ? 'Record the base reaction. There is no parent balance to update above the fixed base.'
-      : 'Substitute the reaction into the balance of link ' + p + '. The updated inertia and bias replace the entire distal subtree in that equation.'];
+      ? 'The reaction at joint 1 acts on the fixed base, so there is no parent link balance to update.'
+      : 'Substituting the reaction into the balance of link ' + p + ' adds the reduced inertia and bias of the downstream links to that equation.'];
   }
 }
