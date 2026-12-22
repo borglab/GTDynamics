@@ -6,6 +6,9 @@ the list of apps to build. Each app keeps its own Vue/Vite project and can also
 be opened directly.
 
 - [URDF IK](urdf/README.md): move a UR10e or UR5 tool or a Unitree G1 palm or sole with live browser IK. [Local mode](#python-backed-apps) adds the GTDynamics factor graph and full model catalogue.
+- [Arm Physics](arm-physics/README.md) introduces the three-link arm and its motion and wrench factors.
+- [RNEA](rnea/README.md) derives inverse dynamics by eliminating torques first and keeping joint accelerations as inputs.
+- [ABA](aba/README.md) derives forward dynamics by eliminating from the tip inward and keeping motor torques as inputs.
 - [Contact Labels](contact-labels/README.md): inspect privileged stationarity targets derived from SSIO reference-world sole motion.
 - [Contact Initialization](contact-initialization/README.md): inspect native pose-contact initialization and independently selectable priors on SSIO and additional G1 recordings.
 - [Contact vs IK](contact-vs-ik/README.md): compare initialization and smoothing on three ten-second G1 walking snippets.
@@ -13,9 +16,6 @@ be opened directly.
 - [Interpolation](interpolation/README.md): inspect Pose3 and joint-vector Gaussian process interpolation, dense encoder measurements, and estimated velocities.
 - [Dynamics](dynamics/README.md): CMC-Opt inference of sole-frame contact wrenches and all 29 G1 joint torques on the SSIO 78–98 s clip.
 - [Kinodynamics](kinodynamics/README.md): a coupled 50 Hz solve of motion, accelerations, contact wrenches and joint torques from contact initialization and zero dynamic variables.
-- [Arm Physics](arm-physics/README.md) introduces the three-link arm and its motion and wrench factors.
-- [RNEA](rnea/README.md) derives inverse dynamics by eliminating torques first and keeping joint accelerations as inputs.
-- [ABA](aba/README.md) derives forward dynamics by eliminating from the tip inward and keeping motor torques as inputs.
 - [Motion Planning](motion-planning/README.md): Franka trajectory optimization and playback.
 - [SCATE](scate/ur10e-reactive/README.md): compare base costs in the reactive experiment or use **Experiment** to replay online obstacle avoidance against a blind run on a [UR5](scate/ur5/README.md) or [UR10e](scate/ur10e/README.md).
 - [CAST: A Collaborative Construction Application of STEAP](steap-cmrg/README.md): two gantry-mounted arms build a post-and-lintel frame; GPMP2 plans offline and STEAP replans against simulated disturbances.
@@ -23,7 +23,8 @@ be opened directly.
 Each app starts with a short technical abstract and its interactive demo, then
 continues with motivation, a factor graph formulation and factor definitions,
 numerical results, and a discussion. URDF IK introduces the factor graph for
-one robot configuration. The walking examples then use inferred contact phases
+one robot configuration. Arm Physics, RNEA and ABA then show how the same
+arm model supports inverse and forward dynamics. The walking examples use inferred contact phases
 for initialization, initialization for smoothing, and
 Gaussian-process interpolation supplies velocities for the dynamics example.
 Kinodynamics then estimates motion and forces together. Motion Planning illustrates a

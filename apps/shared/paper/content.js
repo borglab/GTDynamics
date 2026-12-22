@@ -152,7 +152,7 @@ export const papers = {
       { id: 'gauge', name: 'Translation and yaw gauge costs', description: 'At the first contact-initialization slice, PoseTranslationPrior and a wrapped-yaw factor penalize displacement from the initial translation and heading, with standard deviations of 1 m and approximately 57.3°. Roll and pitch remain free for gravity and IMU observations to estimate. The initializer supplies a pose guess; its upright and height priors are not observations in the coupled solve. Later SuperOdom poses are reserved for evaluation.' },
     ],
     discussion: 'The recorded run stops at its configured iteration limit, so its feasible mechanics and reduced objective describe an intermediate coupled estimate. Force and torque accuracy depends on the contact labels, sensor assumptions, collocation weights and canonical robot model. Contact labels use privileged SuperOdom motion; independent force and torque measurements would be needed for physical validation. Motion Planning applies related factor-graph components to a separate Franka trajectory problem.',
-    next: 'arm-physics', nextTitle: 'Arm Physics',
+    next: 'motion-planning', nextTitle: 'Motion Planning',
   },
   'arm-physics': {
     abstract: 'Explore the motion and wrench equations shared by inverse and forward dynamics.',
@@ -176,7 +176,7 @@ export const papers = {
     approach: 'Fix poses, twists, angles, rates and the external load. Keep motor torques as the roots of the computation graph. For each joint, eliminate the incoming wrench, link acceleration, joint acceleration and reaction. Substituting the reaction into the parent balance carries the articulated inertia and bias inward. The last assignment fixes the base acceleration.',
     factors: armFactors,
     discussion: 'The browser performs block elimination on the linear GTDynamics constraints. Its answers are compared with dense column-pivoted QR. The motion slider selects a prescribed configuration and velocity, so changing the torque changes the instantaneous acceleration without integrating a new trajectory.',
-    next: 'motion-planning', nextTitle: 'Motion Planning',
+    next: 'contact-labels', nextTitle: 'Contact Labels',
   },
   'motion-planning': {
     abstract: 'This app optimizes a Franka arm trajectory between two hand poses using a kinematic factor graph. Robot states and temporal factors expose how the same GTDynamics formulation can describe desired motion after the estimation examples. The recorded 12-state problem took 25.0 ms for graph construction and eight optimizer iterations, including snapshot serialization and IPC but excluding process startup, model loading, and browser playback delays.',

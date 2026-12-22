@@ -7,6 +7,24 @@
     "backend": "python"
   },
   {
+    "id": "arm-physics",
+    "title": "Arm Physics",
+    "description": "Build the GTDynamics factor graph for a three-joint arm. Inspect the motion and wrench equations shared by inverse and forward dynamics.",
+    "tag": "Rigid-body physics"
+  },
+  {
+    "id": "rnea",
+    "title": "RNEA",
+    "description": "Derive the recursive Newton–Euler algorithm by conditioning and eliminating a GTDynamics factor graph, then evaluate the DAG on a three-joint arm.",
+    "tag": "Inverse dynamics"
+  },
+  {
+    "id": "aba",
+    "title": "ABA",
+    "description": "Compute joint accelerations from torques by eliminating distal links, updating articulated inertia and evaluating the forward dynamics DAG.",
+    "tag": "Forward dynamics"
+  },
+  {
     "id": "contact-labels",
     "title": "Contact Labels",
     "description": "World-frame sole motion provides contact labels for three SSIO G1 snippets. A discrete factor graph combines motion evidence with walking priors.",
@@ -47,24 +65,6 @@
     "title": "Kinodynamics",
     "description": "Inspect a coupled 50 Hz G1 trajectory solve initialized by contact poses, GP velocities and a linear dynamics seed.",
     "tag": "Coupled state and dynamics estimation"
-  },
-  {
-    "id": "arm-physics",
-    "title": "Arm Physics",
-    "description": "Build the GTDynamics factor graph for a three-joint arm. Inspect the motion and wrench equations shared by inverse and forward dynamics.",
-    "tag": "Rigid-body physics"
-  },
-  {
-    "id": "rnea",
-    "title": "RNEA",
-    "description": "Derive the recursive Newton–Euler algorithm by conditioning and eliminating a GTDynamics factor graph, then evaluate the DAG on a three-joint arm.",
-    "tag": "Inverse dynamics"
-  },
-  {
-    "id": "aba",
-    "title": "ABA",
-    "description": "Compute joint accelerations from torques by eliminating distal links, updating articulated inertia and evaluating the forward dynamics DAG.",
-    "tag": "Forward dynamics"
   },
   {
     "id": "motion-planning",

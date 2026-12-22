@@ -12,6 +12,6 @@ export const urdfPaper = {
     { id: 'prior', name: 'Q · Joint prior', description: 'A unary Gaussian prior subtracts the warm-start coordinate from the estimated joint coordinate. The default standard deviation is 0.5 in joint units, radians for revolute joints and metres for prismatic joints.' },
     { id: 'limit', name: 'L · Joint limits · full-pose mode', description: 'A unary hinge penalizes excursions outside the URDF interval reduced by a 0.04 margin in joint units. The finite weight permits violations. The position-only graph omits this factor.' },
   ],
-  discussion: 'The returned joint coordinates drive forward kinematics for the displayed tool pose. The graph’s link poses can disagree with that reconstruction because the solver trades joint geometry against target error. Local minima, singular configurations, and joint bounds can all limit convergence. Contact Labels uses a discrete factor graph for a different robotics inference problem.',
-  next: 'contact-labels', nextTitle: 'Contact Labels',
+  discussion: 'The returned joint coordinates drive forward kinematics for the displayed tool pose. The graph’s link poses can disagree with that reconstruction because the solver trades joint geometry against target error. Local minima, singular configurations, and joint bounds can all limit convergence. Arm Physics builds on these kinematic relationships by adding the equations for accelerations, wrenches and motor torques.',
+  next: 'arm-physics', nextTitle: 'Arm Physics',
 };
