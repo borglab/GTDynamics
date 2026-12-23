@@ -5,10 +5,10 @@ tab. [registry.json](registry.json) supplies the tab labels, overview links, and
 the list of apps to build. Each app keeps its own Vue/Vite project and can also
 be opened directly.
 
-- [URDF IK](urdf/README.md): move a UR10e or UR5 tool or a Unitree G1 palm or sole with live browser IK. [Local mode](#python-backed-apps) adds the GTDynamics factor graph and full model catalogue.
 - [Arm Physics](arm-physics/README.md) introduces the three-link arm and its motion and wrench factors.
 - [RNEA](rnea/README.md) derives inverse dynamics by eliminating torques first and keeping joint accelerations as inputs.
 - [ABA](aba/README.md) derives forward dynamics by eliminating from the tip inward and keeping motor torques as inputs.
+- [URDF IK](urdf/README.md) applies the kinematic factors to tool targets in [local mode](#python-backed-apps). The browser solves in joint space on the UR10e, UR5, and Unitree G1.
 - [Contact Labels](contact-labels/README.md): inspect privileged stationarity targets derived from SSIO reference-world sole motion.
 - [Contact Initialization](contact-initialization/README.md): inspect native pose-contact initialization and independently selectable priors on SSIO and additional G1 recordings.
 - [Contact vs IK](contact-vs-ik/README.md): compare initialization and smoothing on three ten-second G1 walking snippets.
@@ -22,9 +22,11 @@ be opened directly.
 
 Each app starts with a short technical abstract and its interactive demo, then
 continues with motivation, a factor graph formulation and factor definitions,
-numerical results, and a discussion. URDF IK introduces the factor graph for
-one robot configuration. Arm Physics, RNEA and ABA then show how the same
-arm model supports inverse and forward dynamics. The walking examples use inferred contact phases
+numerical results, and a discussion. Arm Physics introduces the factor graph
+for a three-link arm. RNEA and ABA use different elimination orders to solve
+for motor torques and joint accelerations, respectively. URDF IK reuses the
+kinematic factors to find a configuration for a given tool target.
+The walking examples use inferred contact phases
 for initialization, initialization for smoothing, and
 Gaussian-process interpolation supplies velocities for the dynamics example.
 Kinodynamics then estimates motion and forces together. Motion Planning illustrates a

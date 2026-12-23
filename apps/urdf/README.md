@@ -1,12 +1,14 @@
 # URDF IK Explorer
 
-An interactive browser app for inverse kinematics on the robots in [`models/urdfs`](../../models/urdfs).
-Pick a model and an end-effector frame, then drag the tool.
-GitHub Pages runs live damped least squares on the UR10e, UR5, and Unitree G1 in a browser worker.
-Local mode adds the GTDynamics factor graph, the other solvers, and the full URDF catalogue.
-The app shows the resulting joint angles and end-effector pose.
-If the target can't be reached, it explains why.
-The paper below the demo describes the factor graph and shows solver settings, residuals, and diagnostics. [Using the app](#using-the-app) lists every control.
+We also use the GTDynamics factor graph for inverse kinematics (IK).
+The joint factors relate each pair of adjacent link poses to a joint coordinate.
+A goal factor specifies the desired tool position or pose.
+
+Drag the target to see how the joint coordinates and tool pose change.
+GitHub Pages runs damped least squares in joint space on the UR10e, UR5, and Unitree G1.
+Local mode adds the GTDynamics graph solver, other IK methods, and the full
+[URDF catalogue](../../models/urdfs). The sections below the demo explain the
+factors and report the tool error. See [Using the app](#using-the-app) for the controls.
 
 ## Requirements
 
@@ -19,7 +21,7 @@ The paper below the demo describes the factor graph and shows solver settings, r
 
 ## Running
 
-The **URDF IK** tab is the first app after Overview on the [GTDynamics apps site](../README.md).
+The **URDF IK** tab follows **ABA** on the [GTDynamics apps site](../README.md).
 The static build always uses browser IK. In native mode, Vite proxies the page’s
 `api/`, `files/` and `pkg/` requests to the Python backend on port 8767. The
 launcher points it at the checkout’s `models/urdfs` directory.

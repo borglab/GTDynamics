@@ -1,12 +1,5 @@
 [
   {
-    "id": "urdf",
-    "title": "URDF IK",
-    "description": "Drag a UR10e or UR5 tool or a Unitree G1 palm or sole. Inspect joint configurations and pose errors in the browser. Local mode adds the GTDynamics factor graph and more robots.",
-    "tag": "Interactive inverse kinematics",
-    "backend": "python"
-  },
-  {
     "id": "arm-physics",
     "title": "Arm Physics",
     "description": "The GTDynamics factor graph for a three-joint arm relates the motion of adjacent links to the wrenches transmitted at each joint.",
@@ -23,6 +16,13 @@
     "title": "ABA",
     "description": "The articulated-body algorithm accounts for the inertia of downstream links when computing joint accelerations from motor torques.",
     "tag": "Forward dynamics"
+  },
+  {
+    "id": "urdf",
+    "title": "URDF IK",
+    "description": "Inverse kinematics uses the joint geometry from Arm Physics to find a configuration for a given tool target. Drag the target on a UR10e, UR5, or Unitree G1.",
+    "tag": "Interactive inverse kinematics",
+    "backend": "python"
   },
   {
     "id": "contact-labels",

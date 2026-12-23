@@ -81,6 +81,10 @@ try {
         await paper.waitFor();
         if (app.id === 'motion-planning') await frame.locator('.loading-overlay').waitFor({ state: 'hidden' });
         assert.equal(await abstract.count(), 1);
+        if (['arm-physics', 'rnea', 'aba', 'urdf'].includes(app.id)) {
+          const next = apps[apps.indexOf(app) + 1];
+          assert.equal(await paper.locator('.next-app a').getAttribute('href'), `../#${next.id}`);
+        }
         assert.deepEqual(await paper.locator(':scope > [data-paper-section]').evaluateAll(
           sections => sections.map(section => section.dataset.paperSection)),
         ['motivation', 'approach', 'results', 'discussion']);
