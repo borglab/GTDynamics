@@ -4,6 +4,7 @@ We also use the GTDynamics factor graph for inverse kinematics (IK).
 The joint factors relate each pair of adjacent link poses to a joint coordinate.
 A goal factor specifies the desired tool position or pose.
 
+The app opens on the Unitree G1’s right palm and remembers the model you select.
 Drag the target to see how the joint coordinates and tool pose change.
 GitHub Pages runs damped least squares in joint space on the UR10e, UR5, and Unitree G1.
 Local mode adds the GTDynamics graph solver, other IK methods, and the full

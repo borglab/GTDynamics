@@ -17,6 +17,7 @@ async function check(url, run) {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   try {
+    await page.addInitScript(() => localStorage.setItem('urdf-ik-model', 'ur10e/ur10e.urdf'));
     await page.goto(url);
     await run(page);
     assert.deepEqual(errors, []);
@@ -84,6 +85,8 @@ try {
         const status = page.locator('#status-badge');
         const model = page.locator('#model');
         await status.filter({ hasText: /^Ready$/ }).waitFor();
+        assert.equal(await model.inputValue(), 'g1/g1.urdf');
+        assert.equal(await page.locator('#ee').inputValue(), 'right_palm');
         assert.deepEqual(await model.locator('option').evaluateAll(options => options.map(option => option.value)),
           ['ur10e/ur10e.urdf', 'ur5/ur5.urdf', 'g1/g1.urdf']);
         assert.deepEqual(await page.locator('#scheme option').allTextContents(), ['Damped least squares']);
@@ -142,7 +145,11 @@ try {
       await check(`http://127.0.0.1:${server.httpServer.address().port}/urdf/`, async (page) => {
         await page.locator('.urdf-app[data-mode="native"]').waitFor();
         await page.locator('#status-badge', { hasText: 'Ready' }).waitFor();
-        assert.match(await page.locator('#model').inputValue(), /^ur10e\//);
+        assert.equal(await page.locator('#model').inputValue(), 'g1/g1.urdf');
+        assert.equal(await page.locator('#ee').inputValue(), 'right_palm');
+        assert.equal(await page.locator('#joints input[type=range]').count(), 29);
+        await page.locator('#model').selectOption('ur10e/ur10e.urdf');
+        await page.locator('#status-badge', { hasText: 'Ready' }).waitFor();
         assert.equal(await page.locator('#joints input[type=range]').count(), 6);
         assert.equal(await page.locator('#scheme').inputValue(), 'gtd');
         for (const size of [{ width: 1440, height: 775 }, { width: 1280, height: 675 }]) {
@@ -165,6 +172,9 @@ try {
         await page.locator('#show-meshes').uncheck();
         await page.locator('#show-meshes').check();
         await page.locator('#fit').click();
+        await page.reload();
+        await page.locator('#status-badge', { hasText: 'Ready' }).waitFor();
+        assert.equal(await page.locator('#model').inputValue(), 'ur5/ur5.urdf');
         await checkG1(page);
         assert.equal(await page.locator('#scheme').inputValue(), 'gtd');
         assert.equal(await page.locator('#viewport canvas').count(), 1);
