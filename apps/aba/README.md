@@ -22,7 +22,8 @@ a bias that depends on downstream motor commands.
 
 Step 6 repeats the [block elimination](src/elimination.js) from tip to base.
 The matrix shows the actual row updates. Step 7 displays the complete DAG
-before evaluation. Hover over a purple root to trace its direct dependencies.
+before evaluation. Select a node to highlight its direct parents and incoming
+arrows. Select it again to clear the highlight.
 
 Step 8 skips the three incoming wrenches Fᵢ and the three reactions Rᵢ.
 They have no outgoing arrows in the completed DAG. The seven remaining

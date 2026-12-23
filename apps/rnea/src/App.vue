@@ -52,7 +52,7 @@ watch(phase, () => {
   matrixRow.value = graphRow.value = null;
   if (!plan.value) matrixView.value = true;
 });
-watch(matrixView, () => { matrixRow.value = graphRow.value = null; });
+watch(matrixView, () => { matrixRow.value = null; });
 const kind = computed(() => selected.value?.kind ?? lesson.value.factor);
 const link = computed(() => selected.value?.i ??
   (lesson.value.view === 'mass' ? column.value + 1 : lesson.value.link));
@@ -347,6 +347,7 @@ onBeforeUnmount(() => {
               </template>
               <small v-if="!plan">Circles are variables · Squares are factors</small>
               <small v-else-if="running">Edits apply to this step and time sample.</small>
+              <small v-else-if="!plan.factors.length">Select a node to see its parents.</small>
               <small v-else-if="evaluated">Teal = evaluated · Amber = current</small>
               <small v-else>Purple = root input · Arrow = dependency</small>
             </template>
