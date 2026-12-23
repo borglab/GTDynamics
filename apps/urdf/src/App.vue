@@ -97,7 +97,7 @@ onBeforeUnmount(() => explorer?.dispose());
 
     <AppPaper app="urdf">
       <template #graph>
-        <p v-if="!graphSolver" class="hint">The selected solver works in joint space. This diagram shows the GTDynamics graph for the current goal type.</p>
+        <p v-if="!graphSolver" class="hint">The diagram shows the GTDynamics graph. The selected solver works in joint space.</p>
         <PaperGraph :kind="poseGoal ? 'urdf-pose' : 'urdf-point'" :frame="0" :samples="1" />
       </template>
       <template #mathematics><MathTypeset :html="equations" /></template>
@@ -105,7 +105,7 @@ onBeforeUnmount(() => explorer?.dispose());
       <div id="solve-details" class="solve-details">
         <section>
           <h3>Latest solve</h3>
-          <p>The demo reports world-frame position error in millimetres and, for pose goals, rotation error in degrees. Time measures computation in the selected solver in milliseconds. The iteration count appears when the solver reports it.</p>
+          <p>We report the tool position error in millimetres and, for pose goals, the rotation error in degrees. Solve time excludes rendering. Some solvers also report the iteration count.</p>
           <p id="result-summary" class="result-summary"></p>
           <ul id="reasons"></ul>
           <p id="quat" class="hint mono"></p>
@@ -120,7 +120,7 @@ onBeforeUnmount(() => explorer?.dispose());
             <label>Rot tol (°) <input type="number" id="rot-tol" value="0.5" min="0.001" step="0.1"></label>
             <label>Max iters <input type="number" id="max-iters" min="1" step="1" placeholder="auto"></label>
           </div>
-          <p>The tolerances determine whether the app reports a solve as successful. The iteration limit sets the solver’s effort budget.</p>
+          <p>The tolerances specify how close the tool must come to the target for the solve to succeed. Leave the iteration limit blank to use the solver default.</p>
           <a href="#demo">Return to demo ↑</a>
         </section>
       </div>

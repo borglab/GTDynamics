@@ -19,6 +19,8 @@ import { RobotViewport, disposeObject3D } from '../../shared/RobotViewport.js';
 import { getTheme, onThemeChange } from '../../shared/theme.js';
 
 const $ = (id) => document.getElementById(id);
+// The old urdf-ik-model key also stored the automatically loaded UR10e.
+const modelPreference = 'urdf-ik-selected-model';
 
 function homeJoints(model, joints) {
   const q = homeConfiguration(joints);
@@ -607,7 +609,6 @@ export function createExplorer(hooks = {}) {
     const { signal } = modelLoad;
     const gen = ++state.generation;
     state.modelPath = modelPath;
-    try { localStorage.setItem('urdf-ik-model', modelPath); } catch { /* optional */ }
     clearRobot();
     updateSchemes();
     $('ee').disabled = true;
@@ -803,7 +804,11 @@ export function createExplorer(hooks = {}) {
     for (const id of ['pos-tol', 'rot-tol', 'max-iters']) {
       $(id).addEventListener('change', () => requestIK(state.generation));
     }
-    $('model').addEventListener('change', () => loadModel($('model').value));
+    $('model').addEventListener('change', () => {
+      const path = $('model').value;
+      try { localStorage.setItem(modelPreference, path); } catch { /* optional */ }
+      loadModel(path);
+    });
     $('ee').addEventListener('change', () => changeEndEffector($('ee').value));
     $('solve').addEventListener('click', () => { applyPoseInputs(); });
     $('reset-target').addEventListener('click', () => {
@@ -827,10 +832,10 @@ export function createExplorer(hooks = {}) {
 
     const models = await refreshModelList();
     let initial = null;
-    try { initial = localStorage.getItem('urdf-ik-model'); } catch { /* optional */ }
+    try { initial = localStorage.getItem(modelPreference); } catch { /* optional */ }
     const paths = models.map((m) => m.path);
     if (!paths.includes(initial)) {
-      initial = paths.find((p) => p.startsWith('ur10e/')) || paths[0];
+      initial = paths.includes(g1Path) ? g1Path : paths.find((p) => p.startsWith('ur10e/')) || paths[0];
     }
     if (initial) {
       $('model').value = initial;

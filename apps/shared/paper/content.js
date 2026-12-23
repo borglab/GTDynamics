@@ -176,7 +176,7 @@ export const papers = {
     approach: 'After conditioning on the kinematics and load, we retain the motor torques as inputs. At each joint, the expression for the reaction replaces the downstream links in the parent’s balance equation. Repeating this substitution toward the base gives a directed acyclic graph (DAG) for computing the accelerations.',
     factors: armFactors,
     discussion: 'The motion slider selects the joint angles and rates at one instant in the recorded trajectory. Editing a torque changes the acceleration at that state. Computing a new trajectory would also require integrating the equations of motion.',
-    next: 'contact-labels', nextTitle: 'Contact Labels',
+    next: 'urdf', nextTitle: 'URDF IK',
   },
   'motion-planning': {
     abstract: 'This app optimizes a Franka arm trajectory between two hand poses using a kinematic factor graph. Robot states and temporal factors expose how the same GTDynamics formulation can describe desired motion after the estimation examples. The recorded 12-state problem took 25.0 ms for graph construction and eight optimizer iterations, including snapshot serialization and IPC but excluding process startup, model loading, and browser playback delays.',

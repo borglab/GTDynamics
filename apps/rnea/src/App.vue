@@ -512,18 +512,7 @@ onBeforeUnmount(() => {
           <p>For fixed joint angles q, rates q̇ and external load, inverse dynamics determines the torques τ required for prescribed accelerations q̈. In forward dynamics, the torques are given and we solve for q̈.</p>
           <div class="equation" v-html="equation('choices')"></div>
         </template>
-        <template v-else-if="forward">
-          <h3>Articulated inertia at the parent link</h3>
-          <p>The child twist derivative Aᵢ combines the transported parent derivative XᵢAₚ, the velocity bracket cᵢ and the joint term Sᵢq̈ᵢ. After eliminating the downstream links, the wrench Fᵢ depends on Aᵢ through the articulated inertia Iᵢᴬ and bias wrench pᵢᴬ.</p>
-          <div class="equation" v-html="equation('aba-motion')"></div>
-          <div class="equation" v-html="equation('aba-inertia')"></div>
-          <p>Substituting both expressions into τᵢ = SᵢᵀFᵢ gives the joint inertia dᵢ as the coefficient of q̈ᵢ. The effective torque τ̃ᵢ is the motor torque less the projection of the bias wrench.</p>
-          <div class="equation" v-html="equation('aba-pivot')"></div>
-          <p>Eliminating q̈ᵢ gives the Schur complement Īᵢ. The reaction adds Xᵢᵀ Īᵢ Xᵢ to the parent inertia and Xᵢᵀ p̄ᵢ to its bias. Since p̄ᵢ depends on τᵢ, the parent’s equation now includes that torque. The purple columns track these dependencies.</p>
-          <div class="equation" v-html="equation('aba-reduce')"></div>
-          <p>The Original and ABA views show the matrix before and after elimination. In the Follow steps view, you can select a block to inspect its coefficients after each substitution.</p>
-        </template>
-        <template v-else>
+        <template v-else-if="!forward">
           <h3>Elimination of the shoulder torque</h3>
           <p>The torque factor constrains F₂ and τ₂. Since τ₂ occurs in no other equation after conditioning, we eliminate it first at this joint. The arrow records how to compute τ₂ once F₂ is known.</p>
           <div class="equation" v-html="equation('example')"></div>
