@@ -42,6 +42,20 @@ namespace {
 constexpr const char* kBenchmarkCsvEnv = "GTDYN_BENCHMARK_CSV";
 constexpr const char* kBenchmarkIdEnv = "GTDYN_BENCHMARK_ID";
 
+// Count nonlinear LM iterations across subproblems without retaining their
+// trajectories. Preserve any hook installed by the benchmark caller.
+void CountIterations(LevenbergMarquardtParams& params, size_t& count) {
+  // Each LM solver gets its own copy of the hook. A rejected final step
+  // invokes it without advancing the solver's iteration counter.
+  params.iterationHook = [hook = params.iterationHook, &count,
+                          previous = size_t{0}](size_t iteration, double before,
+                                                double after) mutable {
+    count += iteration - previous;
+    previous = iteration;
+    if (hook) hook(iteration, before, after);
+  };
+}
+
 std::string CsvEscape(const std::string& value) {
   std::string escaped = "\"";
   for (char ch : value) {
@@ -341,6 +355,11 @@ std::string ConstrainedOptBenchmark::MethodLabel(
   return "Unknown";
 }
 
+std::string ConstrainedOptBenchmark::InitialTrajectoryPath(
+    const Options& options) {
+  return (EnsureDataPath() / (options.id + "_init_traj.csv")).string();
+}
+
 std::string ConstrainedOptBenchmark::MethodDataPath(
     const ConstrainedOptBenchmark::Options& options,
     ConstrainedOptBenchmark::Method method, const std::string& suffix) {
@@ -498,8 +517,7 @@ Values ConstrainedOptBenchmark::OptimizeSoftConstraints(
   PrintLatex(
       latexOs, "Soft Constraint",
       problem.costsDimension() + problem.constraintsDimension(),
-      problem.valuesDimension(), optimizationTime,
-      optimizer.getInnerIterations(),
+      problem.valuesDimension(), optimizationTime, optimizer.iterations(),
       problem.evaluateEConstraintViolationL2Norm(result) * constraintUnitScale,
       problem.evaluateCost(result));
   return result;
@@ -536,6 +554,8 @@ Values ConstrainedOptBenchmark::OptimizeCmOpt(
     const EConsOptProblem& problem, std::ostream& latexOs,
     ManifoldOptimizerParameters moptParams, LevenbergMarquardtParams lmParams,
     const std::string& expName, double constraintUnitScale) {
+  size_t iterations = 0;
+  CountIterations(lmParams, iterations);
   NonlinearManifoldOptimizer optimizer(moptParams, lmParams);
   auto moptProblem = optimizer.initializeManifoldOptimizationProblem(
       problem.costs(), problem.constraints(), problem.initValues());
@@ -551,7 +571,7 @@ Values ConstrainedOptBenchmark::OptimizeCmOpt(
   const auto problemDim = moptProblem.problemDimension();
   PrintLatex(
       latexOs, "\\textbf{" + expName + "}", problemDim.first, problemDim.second,
-      optimizationTime, 0,
+      optimizationTime, iterations,
       problem.evaluateEConstraintViolationL2Norm(result) * constraintUnitScale,
       problem.evaluateCost(result));
 
@@ -564,6 +584,8 @@ Values ConstrainedOptBenchmark::OptimizePenalty(
     double constraintUnitScale) {
   gtsam::NonlinearFactorGraph graph = problem.costs();
   graph.add(problem.constraints());
+  size_t iterations = 0;
+  CountIterations(params->lmParams, iterations);
   gtsam::PenaltyOptimizer optimizer(graph, problem.initValues(), params);
 
   auto optimizationStart = std::chrono::system_clock::now();
@@ -577,7 +599,7 @@ Values ConstrainedOptBenchmark::OptimizePenalty(
   PrintLatex(
       latexOs, "Penalty Method",
       problem.costsDimension() + problem.constraintsDimension(),
-      problem.valuesDimension(), optimizationTime, 0,
+      problem.valuesDimension(), optimizationTime, iterations,
       problem.evaluateEConstraintViolationL2Norm(result) * constraintUnitScale,
       problem.evaluateCost(result));
 
@@ -594,21 +616,22 @@ Values ConstrainedOptBenchmark::OptimizeAugmentedLagrangian(
                                                 params);
 
   auto optimizationStart = std::chrono::system_clock::now();
-  auto result = optimizer.optimize();
+  auto state = optimizer.optimizeWithState();
   auto optimizationEnd = std::chrono::system_clock::now();
   const auto optimizationTimeMs =
       std::chrono::duration_cast<std::chrono::milliseconds>(optimizationEnd -
                                                             optimizationStart);
   const double optimizationTime = optimizationTimeMs.count() * 1e-3;
 
-  PrintLatex(
-      latexOs, "Augmented Lagrangian",
-      problem.costsDimension() + problem.constraintsDimension(),
-      problem.valuesDimension(), optimizationTime, 0,
-      problem.evaluateEConstraintViolationL2Norm(result) * constraintUnitScale,
-      problem.evaluateCost(result));
+  PrintLatex(latexOs, "Augmented Lagrangian",
+             problem.costsDimension() + problem.constraintsDimension(),
+             problem.valuesDimension(), optimizationTime,
+             state.totalUnconstrainedIterations,
+             problem.evaluateEConstraintViolationL2Norm(state.values) *
+                 constraintUnitScale,
+             problem.evaluateCost(state.values));
 
-  return result;
+  return std::move(state.values);
 }
 
 }  // namespace gtdynamics

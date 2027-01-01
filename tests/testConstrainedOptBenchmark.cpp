@@ -5,20 +5,93 @@
  * See LICENSE for the license information
  * -------------------------------------------------------------------------- */
 /** @file testConstrainedOptBenchmark.cpp
- * @brief Check configurable penalty/AL schedules against the PR #363 equations.
+ * @brief Check the constrained benchmark examples and solver diagnostics.
  */
 #include <CppUnitLite/TestHarness.h>
 #include <examples/example_constraint_manifold/CableRobotBenchmark.h>
+#include <examples/example_constraint_manifold/TwoVehicleTrajectory.h>
 #include <gtsam/base/TestableAssertions.h>
 #include <gtsam/inference/Symbol.h>
 #include <gtsam/nonlinear/PriorFactor.h>
 
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 
 using namespace gtsam;
 using namespace gtdynamics;
+
+TEST(ConstrainedOptBenchmark, OppositeVehicleHeadings) {
+  using gtsam::symbol_shorthand::A, gtsam::symbol_shorthand::B;
+  const Values gt = twoVehicleGroundTruth(100);
+  for (size_t k = 1; k <= 100; ++k) {
+    const auto &a = gt.at<Pose2>(A(k));
+    const auto &b = gt.at<Pose2>(B(k));
+    DOUBLES_EQUAL(0.1 * k, b.x(), 1e-12);
+    DOUBLES_EQUAL(-a.theta(), b.theta(), 1e-12);
+    DOUBLES_EQUAL(-0.1, gt.at<Pose2>(B(k - 1)).between(b).theta(), 1e-12);
+  }
+}
+
+TEST(ConstrainedOptBenchmark, InitialTrajectoryDirectory) {
+  ConstrainedOptBenchmark::Options options;
+  options.id = "test_initial";
+  const std::filesystem::path path =
+      ConstrainedOptBenchmark::InitialTrajectoryPath(options);
+  EXPECT(std::filesystem::is_directory(path.parent_path()));
+  EXPECT(path.filename() == "test_initial_init_traj.csv");
+}
+
+TEST(ConstrainedOptBenchmark, NonlinearIterationCounts) {
+  // Leave a free variable so the manifold methods also take nonzero steps.
+  NonlinearFactorGraph costs, equalities;
+  const auto unit = noiseModel::Unit::Create(1);
+  costs.addPrior(1, 2.0, unit);
+  costs.addPrior(2, 3.0, unit);
+  equalities.addPrior(1, 1.0, unit);
+  Values initial;
+  initial.insert(1, 0.0);
+  initial.insert(2, 0.0);
+  const auto constraints =
+      NonlinearEqualityConstraints::FromCostGraph(equalities);
+  ConstrainedOptBenchmark::Options options;
+  options.csvPath = "testBenchmarkIterations.csv";
+  std::remove(options.csvPath.c_str());
+  ConstrainedOptBenchmark runner(options);
+  runner.setProblemFactory(
+      [&]() { return EConsOptProblem(costs, constraints, initial); });
+  size_t acceptedSteps = 0;
+  LevenbergMarquardtParams lm;
+  lm.iterationHook = [&](size_t, double before, double after) {
+    if (after < before) ++acceptedSteps;
+  };
+  runner.setOuterLmBaseParams(lm);
+  std::ostringstream latex;
+  runner.run(latex);
+
+  std::ifstream csv(options.csvPath);
+  std::string line;
+  std::getline(csv, line);  // Header
+  size_t rows = 0, hookedIterations = 0;
+  while (std::getline(csv, line)) {
+    std::istringstream row(line);
+    std::string field;
+    for (int i = 0; i < 5; ++i) std::getline(row, field, ',');
+    size_t iterations = 0;
+    row >> iterations;
+    EXPECT(iterations > 0);
+    // GTSAM's AL solver reports its own total and does not invoke LM hooks.
+    if (line.find("Augmented Lagrangian") == std::string::npos)
+      hookedIterations += iterations;
+    ++rows;
+  }
+  EXPECT_LONGS_EQUAL(5, rows);
+  EXPECT_LONGS_EQUAL(acceptedSteps, hookedIterations);
+  csv.close();
+  std::remove(options.csvPath.c_str());
+}
 
 TEST(ConstrainedOptBenchmark, OriginalPenaltyAndMultiplierSchedules) {
   const Key key = Symbol('x', 0);

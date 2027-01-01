@@ -99,8 +99,9 @@ class Vision60Robot {
   double a = 0.5 * (contact_in_world.at(0).x() - contact_in_world.at(1).x());
   double b = 0.5 * (contact_in_world.at(0).y() - contact_in_world.at(2).y());
 
-  double sigma_dynamics = 1e-2;   // Variance of dynamics constraints.
-  double sigma_objectives = 1e0;  // Variance of additional objectives.
+  double sigma_dynamics = 1e-2;  // Standard deviation of dynamics constraints.
+  double sigma_objectives =
+      1e0;  // Standard deviation of additional objectives.
   gtsam::SharedNoiseModel des_pose_nm =
       gtsam::noiseModel::Isotropic::Sigma(6, sigma_dynamics);
   gtsam::SharedNoiseModel min_torque_nm =
@@ -149,7 +150,8 @@ class Vision60Robot {
       const gtsam::Vector6 &base_accel = gtsam::Vector6::Zero(),
       Values init_values_t = Values()) const;
 
-  /// Return values of trajectory satisfying kinodynamic constraints.
+  /// Initialize a kinodynamically consistent trajectory. Interpolated poses
+  /// hold the last waypoint when the horizon extends beyond its time.
   Values getInitValuesTrajectory(
       const size_t num_steps, double dt, const gtsam::Pose3 &base_pose_init,
       const std::vector<gtsam::Pose3> &des_poses,

@@ -12,10 +12,10 @@
  * @author Yetong Zhang
  */
 
-#include <gtdynamics/cmopt/Retractor.h>
-#include <gtsam/base/MatrixConstants.h>
 #include <gtdynamics/cmopt/NonlinearManifoldOptimizer.h>
+#include <gtdynamics/cmopt/Retractor.h>
 #include <gtdynamics/constrained_optimizer/ConstrainedOptBenchmark.h>
+#include <gtsam/base/MatrixConstants.h>
 #include <gtsam/constrained/NonlinearEqualityConstraint.h>
 #include <gtsam/geometry/Pose2.h>
 #include <gtsam/inference/Symbol.h>
@@ -30,6 +30,8 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include "TwoVehicleTrajectory.h"
 
 using namespace gtsam;
 using namespace gtdynamics;
@@ -175,14 +177,7 @@ NonlinearFactorGraph get_costs(
   return costs;
 }
 
-Values get_gt_values() {
-  Values gt;
-  for (size_t k = 0; k <= kNumSteps; k++) {
-    gt.insert(A(k), Pose2(k * 0.1, 5.0, k * 0.1));
-    gt.insert(B(k), Pose2(k * 0.1, -5.0, -k * 0.1));
-  }
-  return gt;
-}
+Values get_gt_values() { return twoVehicleGroundTruth(kNumSteps); }
 
 /** Build initial values by integrating the noisy odometry from the initial
  * pose. */

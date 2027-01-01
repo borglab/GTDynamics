@@ -11,8 +11,7 @@
  * @author Alejandro Escontrela
  */
 
-#include <gtdynamics/cmopt/Retractor.h>
-#include <gtdynamics/config.h>
+#include <gtdynamics/cmopt/ProjectionRetractor.h>
 #include <gtdynamics/factors/MinTorqueFactor.h>
 #include <gtdynamics/universal_robot/Robot.h>
 #include <gtdynamics/universal_robot/sdf.h>
@@ -47,15 +46,17 @@
 using namespace gtdynamics;
 using namespace gtsam;
 
-namespace {
-constexpr double kConstraintUnitScale = 1e-3;
-}  // namespace
-
-void TrajectoryOptimization(
-    size_t numSteps, const ConstrainedOptBenchmark::Options& runOptions) {
+void TrajectoryOptimization(size_t numSteps,
+                            ConstrainedOptBenchmark::Options runOptions) {
   /// Initialize vision60 robot
   Vision60Robot vision60;
   vision60.express_redundancy = false;
+  // Undo the common whitening of the dynamics and contact constraints.
+  runOptions.constraintUnitScale = vision60.sigma_dynamics;
+  // Allow full projection for CM(F) and a truncated solve for CM(I).
+  runOptions.cmFRetractorMaxIterations =
+      LevenbergMarquardtParams().maxIterations;
+  runOptions.cmIRetractorMaxIterations = 10;
 
   /// Scenario
   double dt = 0.1;
@@ -104,7 +105,7 @@ void TrajectoryOptimization(
   evaluateCosts(initValues);
   vision60.exportTrajectory(
       initValues, numSteps,
-      std::string(kDataPath) + runOptions.id + "_init_traj.csv");
+      ConstrainedOptBenchmark::InitialTrajectoryPath(runOptions));
 
   auto createProblem = [=]() {
     return EConsOptProblem(costs, constraints, initValues);
@@ -123,24 +124,34 @@ void TrajectoryOptimization(
   runner.setOuterLmBaseParams(lmParams);
   runner.setOuterLmConfig([](ConstrainedOptBenchmark::Method method,
                              LevenbergMarquardtParams* params) {
-    if (method == ConstrainedOptBenchmark::Method::CM_F ||
-        method == ConstrainedOptBenchmark::Method::CM_I) {
+    if (method == ConstrainedOptBenchmark::Method::SOFT) {
+      // The stiff penalty needs more damping than the manifold solves.
+      // Restore the original soft benchmark's LM budget and tolerance.
+      params->setlambdaUpperBound(1e10);
+      params->setMaxIterations(100);
+      params->relativeErrorTol = 1e-5;
+    } else if (method == ConstrainedOptBenchmark::Method::CM_F ||
+               method == ConstrainedOptBenchmark::Method::CM_I) {
       params->setlambdaInitial(1e1);
     }
   });
   runner.setMoptFactory([&](ConstrainedOptBenchmark::Method) {
     auto moptParams = ConstrainedOptBenchmark::DefaultMoptParamsSV(
         vision60.getBasisKeyFunction());
-    std::dynamic_pointer_cast<RetractorCreator>(moptParams.constraintManifoldParams->retractorCreator)->params()->useBasisKeys = true;
-    std::dynamic_pointer_cast<RetractorCreator>(moptParams.constraintManifoldParams->retractorCreator)->params()->sigma = 1.0;
-    std::dynamic_pointer_cast<RetractorCreator>(moptParams.constraintManifoldParams->retractorCreator)->params()->applyBaseRetraction =
-        true;
-    std::dynamic_pointer_cast<RetractorCreator>(moptParams.constraintManifoldParams->retractorCreator)->params()->checkFeasible = true;
-    std::dynamic_pointer_cast<RetractorCreator>(moptParams.constraintManifoldParams->retractorCreator)->params()
-        ->lmParams.linearSolverType =
+    // Keep the elimination basis, but project with priors on its coordinates.
+    auto projection = std::make_shared<RetractionParams>();
+    projection->useBasisKeys = true;
+    projection->sigma = 1.0;
+    projection->checkFeasible = true;
+    // The default cutoff can skip the second projection at residuals near
+    // 4e-5. A cost of 1e-9 bounds the unweighted norm per step below 5e-7
+    // for sigma = 0.01 (cost = 0.5 * squared whitened norm).
+    projection->feasibleThreshold = 1e-9;
+    projection->lmParams.linearSolverType =
         gtsam::NonlinearOptimizerParams::SEQUENTIAL_CHOLESKY;
-    std::dynamic_pointer_cast<RetractorCreator>(moptParams.constraintManifoldParams->retractorCreator)->params()
-        ->lmParams.setlambdaUpperBound(1e2);
+    projection->lmParams.setlambdaUpperBound(1e2);
+    moptParams.constraintManifoldParams->retractorCreator =
+        std::make_shared<ProjectionRetractorCreator>(projection);
     return moptParams;
   });
   runner.setResultCallback(
@@ -172,7 +183,6 @@ int main(int argc, char** argv) {
     }
 
     parsed.runOptions.softMu = 1e2;
-    parsed.runOptions.constraintUnitScale = kConstraintUnitScale;
 
     std::cout << "Using num_steps=" << parsed.numSteps << "\n";
     std::cout << "Methods: " << "\n";

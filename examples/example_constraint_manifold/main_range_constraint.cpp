@@ -12,9 +12,8 @@
  */
 
 #include <gtdynamics/cmopt/Retractor.h>
-#include <gtsam/base/MatrixConstants.h>
-#include <gtdynamics/config.h>
 #include <gtdynamics/constrained_optimizer/ConstrainedOptBenchmark.h>
+#include <gtsam/base/MatrixConstants.h>
 #include <gtsam/constrained/NonlinearEqualityConstraint.h>
 #include <gtsam/geometry/Pose2.h>
 #include <gtsam/inference/Symbol.h>
@@ -28,6 +27,8 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include "TwoVehicleTrajectory.h"
 
 using namespace gtsam;
 using gtsam::symbol_shorthand::A, gtsam::symbol_shorthand::B;
@@ -118,14 +119,7 @@ NonlinearFactorGraph get_costs(const Values& gt) {
   return costs;
 }
 
-Values get_gt_values() {
-  Values gt;
-  for (size_t k = 0; k <= kNumSteps; k++) {
-    gt.insert(A(k), Pose2(k * 0.1, 5.0, k * 0.1));
-    gt.insert(B(k), Pose2(k * 0.1, -5.0, -k * 0.1));
-  }
-  return gt;
-}
+Values get_gt_values() { return twoVehicleGroundTruth(kNumSteps); }
 
 /** Build initial values by adding noise to the ground-truth trajectories. */
 Values get_init_values(const Values& gt) {
@@ -230,7 +224,7 @@ void kinematic_planning(const RangeConstraintArgs& args) {
       });
 
   ExportTrajectoryCsv(
-      initValues, std::string(kDataPath) + runOptions.id + "_init_traj.csv");
+      initValues, ConstrainedOptBenchmark::InitialTrajectoryPath(runOptions));
 
   std::ostringstream latexOs;
   runner.run(latexOs);
