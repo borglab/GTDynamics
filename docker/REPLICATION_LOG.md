@@ -8,7 +8,7 @@ paper: Constraint Manifolds for Robotic Inference and Planning
 languages: C++, Python
 ros: none
 upstream_docker: "docker/Dockerfile (Ubuntu bionic), older than the code, not tried"
-replication_files: "docker/Dockerfile.demo, docker/Dockerfile.demo.dockerignore, docker/demo/{driver.cpp,run_demo.py,hook.cmake,targets.cmake}"
+replication_files: "docker/Dockerfile.demo, docker/Dockerfile.demo.dockerignore, docker/demo/{run_demo.py,common.py}, docker/demo/historical_2023/{run.py,recompute.py,driver.cpp,hook.cmake,targets.cmake}"
 base_image: ubuntu:24.04
 gpu_required: "no"
 data: bundled (robot models) and synthetic (seeded noise)
@@ -28,6 +28,8 @@ GTDynamics holds the authors' implementation of constraint manifold optimization
 CM-Opt gives feasible results in all five. The cart-pole and cable robot results match the reference. The result is **partial**: only 2 of 5 scenarios pass every check, and the rule fixed before the first run asked for 4.
 
 **Source of the reference numbers.** The ICRA paper is closed access; only its abstract was read ("generates strictly feasible results with increased efficiency as compared to state-of-the-art constrained optimization methods"). The numbers are from Table 3.1 of the first author's dissertation (Y. Zhang, Georgia Tech, 2024, Chapter 3, same method). We do not know which rows are in the ICRA paper.
+
+**Correction (2027-01-01):** this was our mistake in the search, not a closed paper. Frank Dellaert pointed us to the [public copy on Gerry Chen's page](https://gerry-chen.com/publications/Zhang23icra_constraint_manifolds_robotics/Zhang23icra_constraint_manifolds_robotics.pdf#page=6). We have now read it, and its Table I is the primary reference, see "Update" at the end. Everything between here and that section was written before, with the dissertation as the only reference.
 
 ## Repository
 C++17 library on GTSAM, licence file with BSD-style terms (Georgia Tech). Method: `gtdynamics/cmopt`; benchmark: `gtdynamics/constrained_optimizer`. Quadruped state estimation, the sixth scenario, was not found in the current tree or in the June 2023 tree (a9622650).
@@ -67,6 +69,7 @@ Checks: a sizes; b CM-Opt cost within 1 %; c violation at most 1e-6 and below th
 - **SQP** (shipped optimizer, default parameters, not judged): 22.88, 1.14, 782.63 and 101.89 for connected, range, cart-pole and quadruped, with violations 4.8, 1.7, 1.9e-3 and 4.0e-3. It does not reproduce the table (146.53, 39.52, 769.48, 53.20), whose parameters are unknown.
 
 ## How to reproduce
+These are the commands of the first version. For the present files see "Update" at the end.
 ```
 git clone -b osrr-replication https://github.com/OpenSourceRoboticsRepos/borglab__GTDynamics.git
 cd borglab__GTDynamics
@@ -120,4 +123,98 @@ Further tests, each on a copy inside a container:
 
 So the retractor is the setting that matters most for the feasibility of CM(F).
 - **Unit scale**: the violation that the benchmark computes before scaling is 1000 times the SI value in the cart-pole and 100 times in the quadruped, so the factor 1e-3 gives SI units only in the cart-pole.
-- **ICRA paper**: no public author copy was found (arXiv, NSF public access repository, OpenAlex, pages of the authors).
+- **ICRA paper**: no public author copy was found (arXiv, NSF public access repository, OpenAlex, pages of the authors). Corrected on the same day: there is one, see "Update".
+
+## Update after the reply of the authors (2027-01-01)
+Thanks to Frank Dellaert for the public copy of the paper, for running our driver on his side, and for the four requests in [#488](https://github.com/borglab/GTDynamics/pull/488).
+
+**What changed in the files, and why**
+1. *Reference.* Every result is now printed beside Table I of the ICRA paper (CM(F) and CM(I) separately) and beside Table 3.1 of the dissertation: size, cost, violation, time. Table I has six scenarios. Quadruped state estimation is still missing here: we searched the current tree and the history of all branches again and found only a hybrid contact state estimator (`feature/contact-state-estimator`), which is another problem.
+2. *Verdict.* The old script returned FAIL as soon as one check failed, also when four of five scenarios passed. Now the failed checks are listed, and the verdict only counts the scenarios. The smoke test of the default image has its own word and never speaks about replication.
+3. *Files.* The old script deleted `*_results.csv` in the output folder, also files of others. Now nothing is deleted or overwritten: every run creates a new folder (`examples_001`, `historical_2023_001`, ...), so old results cannot be judged as new.
+4. *Separation.* The default image runs only the shipped examples. The driver with the solver settings of June 2023 is a second, optional image, in `docker/demo/historical_2023/`.
+
+```
+docker build -f docker/Dockerfile.demo -t gtdynamics:demo .
+docker run --rm gtdynamics:demo                                   # SMOKE TEST, about 3 min
+docker build -f docker/Dockerfile.demo --target historical-2023 -t gtdynamics:historical-2023 .
+docker run --rm gtdynamics:historical-2023                        # VERDICT, 12 to 25 min
+docker run --rm gtdynamics:historical-2023 --noise libcxx
+```
+
+| Exit code | `gtdynamics:demo` | `gtdynamics:historical-2023` |
+|---|---|---|
+| 0 | smoke test OK | everything ran, every printed verdict is MET (or no verdict, because only some scenarios were run) |
+| 1 | smoke test BROKEN | a run failed, or the recomputation disagrees |
+| 2 | wrong use, or no output folder | the same |
+| 3 | - | everything ran, at least one verdict is NOT MET |
+
+**Results against Table I**, settings of 2023, commit 6f635d2b, three runs. "libc++" means our emulation of the random numbers that this library (macOS) draws from the same seed. It changes only the two estimation problems. The machine of the paper is not known.
+
+| Scenario | Method | Cost, default noise | Cost, libc++ noise | Table I | Dissertation | Violation, default / libc++ | Table I |
+|---|---|---|---|---|---|---|---|
+| Connected poses | Soft | 171.67 | 141.13 | 141.43 | 146.50 | 1.8e-2 / 1.6e-2 | 1.6e-2 |
+| | Penalty | 172.86 | 142.12 | 142.43 | 146.51 | 1.1e-2 / 9.9e-3 | 9.9e-3 |
+| | AugL | 173.49 | 142.36 | 143.72 | 146.53 | 9.3e-3 / 1.0e-2 | 2.7e-3 |
+| | CM(F) | 174.78 | 143.73 | 144.06 | 146.52 | 1.3e-14 / 1.2e-14 | 1.5e-9 |
+| | CM(I) | 174.78 | **9738.18** | 144.06 | - | 2.9e-3 / **53** | 5.6e-13 |
+| Range constraint | Soft | 46.52 | 40.94 | 40.96 | 61.37 | 8.2e-3 / 8.1e-3 | 8.1e-3 |
+| | Penalty | 34.25 | 38.38 | 38.40 | 39.53 | 4.6e-3 / 5.0e-3 | 5.0e-3 |
+| | AugL | 34.33 | 40.22 | 40.29 | 39.52 | 9.7e-3 / 1.0e-2 | 6.6e-3 |
+| | CM(F) | 53.89 | 41.60 | 41.63 | 39.53 | 3.4e-8 / 4.9e-11 | 1.3e-11 |
+| | CM(I) | 53.89 | 41.60 | 41.63 | - | 6.2e-7 / 4.9e-11 | 1.3e-11 |
+| Cart-pole | Soft | 782.73 | same | 782.7 | 782.73 | 1.9e-3 | 1.9e-3 |
+| | Penalty | 769.03 | same | 769.0 | 769.03 | 7.7e-6 | 7.7e-6 |
+| | AugL | 771.59 | same | 771.6 | 771.59 | 4.6e-6 | 4.6e-6 |
+| | CM(F) | 761.14 | same | 761.1 | 761.14 | 1.6e-5 | 3.2e-13 |
+| | CM(I) | 761.14 | same | 761.1 | - | 6.8e-12 | 1.8e-11 |
+| Cable robot | Soft | 1.63 | same | 1.63 | 1.63 | 1.8e-2 | 1.8e-2 |
+| | Penalty | 1.66 | same | 1.66 | 1.66 | 1.1e-4 | 1.1e-4 |
+| | AugL | 1.66 | same | 1.66 | 1.66 | 2.5e-4 | 1.6e-4 |
+| | CM(F) | 1.66 | same | 1.66 | 1.66 | 5.1e-13 | 1.3e-12 |
+| | CM(I) | 1.66 | same | 1.66 | - | 5.2e-13 | 3.1e-12 |
+| Quadruped planning | Soft | 105.72 | same | 105.72 | 105.72 | 2.8e-4 | 2.8e-5 |
+| | Penalty | 48.53 | same | 48.53 | 48.53 | 9.35e-7 | 9.35e-8 |
+| | AugL | 47.16 | same | 47.16 | 47.16 | 3.7e-5 | 3.7e-6 |
+| | CM(F) | 51.38 | same | 47.09 | 44.76 | 3.5e-7 | 7.2e-11 |
+| | CM(I) | 38.61 | same | 37.83 | - | 4.7e-9 | 3.6e-8 |
+
+All problem sizes are equal to both tables. In the quadruped problem, our violations of soft, penalty and AugL are ten times the values of both tables: this is the unit scale described above.
+
+**Verdicts.** Checks as above (a size, b cost within 1 %, c violation, d cost not above penalty and AugL, e time). The checks that do not hold are in parentheses.
+
+| | Dissertation, default noise | Table I, CM(F), default / libc++ | Table I, CM(I), default / libc++ | Numbers printed in Table I |
+|---|---|---|---|---|
+| Made | **criterion fixed before the first run** | afterwards | afterwards | afterwards |
+| Connected poses | no (b d) | no (b d) / no (d) | no (b c d e) / no (b c d) | no (d) |
+| Range constraint | no (b d e) | no (b d e) / no (d) | no (b d e) / no (d) | no (d) |
+| Cart-pole | yes, CM(I) | no (c) / no (c) | yes / yes | yes |
+| Cable robot | yes, CM(F) | yes / yes | yes / yes | yes |
+| Quadruped planning | no (b), CM(I) | no (b d) / no (b d) | no (b) / no (b) | yes |
+| Scenarios that pass | **2 of 5, not met** | 1 / 1 of 5, not met | 2 / 2 of 5, not met | 3 of 5 |
+
+- The verdict of the criterion stays as it was: 2 of 5. The other columns use the same checks and limits, but were made when all results were known.
+- The numbers printed in Table I would not reach 4 of 5 either, because there the penalty method also has a lower cost than CM-Opt in connected poses (142.43 against 144.06) and range constraint (38.40 against 41.63). Check d came from the dissertation, where these costs are almost equal. So the failed d of these two scenarios agrees with the paper.
+- With the libc++ noise the cost of CM(F) is within 1 % of Table I in four of the five scenarios, and the costs of soft, penalty and AugL in all five. What differs then: CM(F) in the quadruped (51.38 against 47.09) and its violation in the cart-pole (1.6e-5 against 3.2e-13), CM(I) in the quadruped (2.1 % above) and in connected poses.
+- **CM(I) in connected poses** diverges with the libc++ noise and the settings of 2023 (one retraction iteration). With two iterations or more it gives 143.73 and a violation of 1e-14. The shipped example, compiled with the same noise, also ends badly with CM(I) (cost 47118.7, violation 1.8e-6), while its CM(F) gives 143.733. We did not look for the reason.
+- The times come from one computer shared with other jobs (load average 5 to 11 on 16 threads, 3 cores for the container; for part of the first run one of our own builds ran too). We do not draw conclusions from small time differences.
+
+**With the fixes of [#489](https://github.com/borglab/GTDynamics/pull/489)** (head 796c4000, built and run in the same way). The smoke test is OK on both revisions. The shipped examples give there, beside the table in the description of #489:
+
+| Scenario | Method | Cost, here / #489 | Violation, here / #489 |
+|---|---|---|---|
+| Connected poses | CM(F) | 165.729 / 165.729 | 1.42e-14 / 1.42e-14 |
+| Range constraint | CM(F) | 38.432 / 38.432 | 3.22e-10 / 3.22e-10 |
+| Quadruped planning | Soft | 105.720 / 105.720 | 2.84e-4 / 2.84e-4 |
+| Quadruped planning | CM(F) | 51.775 / 51.775 | 3.07e-7 / 3.07e-7 |
+| Quadruped planning | CM(I) | 39.236 / 39.214 | 3.26e-9 / 5.74e-10 |
+
+- The historical image keeps the heading of vehicle B of 2023 on every revision, so the comparison with Table I does not change when #489 is merged: on its head it gives the same costs, violations and verdicts as on 6f635d2b. `--heading repository` takes the heading of the compiled revision instead (there: CM(F) 165.73 and 38.43).
+- The recomputation reads the exported ground truth only to recognise which of the two headings was used, prints it, and stops with an error if it is neither. Tested with a changed heading: error, no verdict, code 1.
+- CM(I) in connected poses, shipped example compiled with the libc++ noise: also on #489 no step is accepted (cost 44531, violation 1.8e-6), while CM(F) gives 155.43. With the default noise it is fine (165.73).
+
+**Tests of the scripts**
+- Foreign files (`x_results.csv`, and files with the names of our own results in the output folder and in `examples_001` and `historical_2023_001`) have the same checksum after both images ran.
+- An example or driver replaced by a program that fails ends with code 1, although good results of earlier runs are in the output folder.
+- Constructed results in which five, four and three scenarios pass give MET, MET and NOT MET (codes 0, 0 and 3). With four, the failed checks of the fifth are still listed.
+- Wrong arguments, or an output folder that is not writable: code 2. A subset of scenarios: no verdict, code 0.

@@ -2,14 +2,22 @@
 # Independent of docker/Dockerfile. Build from the root of the repository:
 #
 #   docker build -f docker/Dockerfile.demo -t gtdynamics:demo .
-#   docker run --rm gtdynamics:demo         # three scenarios, about 2 min
-#   mkdir -p out && docker run --rm --user "$(id -u)" -v "$PWD/out:/out" \
-#     gtdynamics:demo full                  # five scenarios, about 25 min
+#   docker run --rm gtdynamics:demo         # the shipped examples, about 3 min
+#
+# Optional second image, a reconstruction of the 2023 solver settings that is
+# compared with the published tables (docker/demo/historical_2023/run.py):
+#
+#   docker build -f docker/Dockerfile.demo --target historical-2023 \
+#     -t gtdynamics:historical-2023 .
+#   docker run --rm gtdynamics:historical-2023                  # 12 to 25 min
+#   docker run --rm gtdynamics:historical-2023 --noise libcxx
+#
+# To keep the results, add: --user "$(id -u)" -v "$PWD/out:/out" (after mkdir out).
 #
 # Recipe of .github/workflows/linux-ci.yml (Ubuntu 24.04, GTSAM pinned by
 # .github/gtsam-revision.txt, TBB off), reduced to the library and the targets of
 # examples/example_constraint_manifold.
-FROM ubuntu:24.04
+FROM ubuntu:24.04 AS examples
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
@@ -70,16 +78,23 @@ RUN cmake --build build -j "${JOBS}" --target \
       example_constraint_manifold_cable_kinodynamics \
       testConstraintManifold testManifoldOptimizer_rot2
 
-# Our driver, compiled with the flags of the upstream project.
-COPY docker/demo docker/demo
-RUN cmake -S . -B build \
-      -DCMAKE_PROJECT_gtdynamics_INCLUDE=/opt/GTDynamics/docker/demo/hook.cmake \
- && cmake --build build -j "${JOBS}" --target \
-      osrr_connected osrr_range osrr_cartpole osrr_cable osrr_quadruped
-
 # The examples write to <source>/data (kDataPath), which is not in the repository.
 # Writable for everybody, because of "docker run --user".
 RUN useradd -m demo && mkdir -p /out data && chmod 1777 /out data
+
+# The driver with the solver settings of 2023, compiled with the flags of the
+# upstream project.
+FROM examples AS historical-2023
+COPY docker/demo docker/demo
+RUN cmake -S . -B build \
+      -DCMAKE_PROJECT_gtdynamics_INCLUDE=/opt/GTDynamics/docker/demo/historical_2023/hook.cmake \
+ && cmake --build build -j "${JOBS}" --target \
+      osrr_connected osrr_range osrr_cartpole osrr_cable osrr_quadruped
+USER demo
+ENTRYPOINT ["python3", "/opt/GTDynamics/docker/demo/historical_2023/run.py"]
+
+# Default image: the shipped examples only.
+FROM examples AS demo
+COPY docker/demo/common.py docker/demo/run_demo.py docker/demo/
 USER demo
 ENTRYPOINT ["python3", "/opt/GTDynamics/docker/demo/run_demo.py"]
-CMD ["demo"]

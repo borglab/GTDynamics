@@ -2,7 +2,7 @@
 
 /**
  * @file  driver.cpp
- * @brief Replication driver for the constraint manifold examples.
+ * @brief Reconstruction of the 2023 solvers, not a GTDynamics benchmark.
  * @author OpenSourceRoboticsRepos
  *
  * Runs one scenario of examples/example_constraint_manifold with the authors'
@@ -11,6 +11,9 @@
  *
  * The violation is evaluated here from the unwhitened error of every factor of
  * the constraint graph (metres, radians, newtons...), not by the benchmark.
+ *
+ * Environment (two-vehicle scenarios only): OSRR_NOISE, see ReplicaSampler;
+ * OSRR_HEADING=2023 (default) or repository, see GroundTruth.
  *
  * Usage: osrr_<scenario> OUTDIR REPEATS METHOD[,METHOD...]
  *        methods: soft penalty alm (2023 loop) almg (GTSAM) sqp cmf cmi
@@ -34,6 +37,7 @@
 #include <limits>
 #include <map>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -203,9 +207,27 @@ static void DumpOdometry(const NonlinearFactorGraph& costs,
   }
 }
 
+/* Ground truth. Until 2026 the examples wrote the heading of B as "-k * 0.1"
+ * with an unsigned k, which wraps around: B keeps one heading for all k >= 1.
+ * "2023" keeps that, so the reconstruction does not change when the examples
+ * are corrected; "repository" takes the function of the compiled revision.
+ */
+static Values GroundTruth() {
+  const char* mode = std::getenv("OSRR_HEADING");
+  const std::string heading = mode ? mode : "2023";
+  if (heading == "repository") return get_gt_values();
+  if (heading != "2023") throw std::invalid_argument("OSRR_HEADING");
+  Values gt;
+  for (size_t k = 0; k <= kNumSteps; ++k) {
+    gt.insert(A(k), gtsam::Pose2(k * 0.1, 5.0, k * 0.1));
+    gt.insert(B(k), gtsam::Pose2(k * 0.1, -5.0, -k * 0.1));
+  }
+  return gt;
+}
+
 static Scenario Build(const std::string& outdir) {
   Scenario s;
-  const auto gt = get_gt_values();
+  const auto gt = GroundTruth();
   s.constraints = get_constraints_graph(gt);
   s.softMu = 1e4;
 #if defined(SCENARIO_CONNECTED)
@@ -219,9 +241,8 @@ static Scenario Build(const std::string& outdir) {
   s.costs = get_costs(gt);
   s.init = get_init_values(gt);
 #endif
-  if (const char* mode = std::getenv("OSRR_NOISE"))
-    s.name += std::string("_") + mode;
   DumpOdometry(s.costs, outdir + "/" + s.name + "_odometry.csv");
+  DumpPoses(gt, outdir + "/" + s.name + "_truth.csv");
   s.mopt = [] {
     auto p = ConstrainedOptBenchmark::DefaultMoptParams();
     retraction(p).lmParams.linearSolverType =
