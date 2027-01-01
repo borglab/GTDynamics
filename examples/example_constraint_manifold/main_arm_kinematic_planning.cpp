@@ -426,7 +426,7 @@ void kinematic_planning(const ArmBenchmarkArgs& args) {
       });
 
   ExportJointAnglesCsv(
-      init_values, std::string(kDataPath) + runOptions.id + "_init_traj.csv");
+      init_values, ConstrainedOptBenchmark::InitialTrajectoryPath(runOptions));
 
   std::ostringstream latexOs;
   runner.run(latexOs);

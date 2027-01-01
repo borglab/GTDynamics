@@ -99,8 +99,9 @@ class Vision60Robot {
   double a = 0.5 * (contact_in_world.at(0).x() - contact_in_world.at(1).x());
   double b = 0.5 * (contact_in_world.at(0).y() - contact_in_world.at(2).y());
 
-  double sigma_dynamics = 1e-2;   // Variance of dynamics constraints.
-  double sigma_objectives = 1e0;  // Variance of additional objectives.
+  double sigma_dynamics = 1e-2;  // Standard deviation of dynamics constraints.
+  double sigma_objectives =
+      1e0;  // Standard deviation of additional objectives.
   gtsam::SharedNoiseModel des_pose_nm =
       gtsam::noiseModel::Isotropic::Sigma(6, sigma_dynamics);
   gtsam::SharedNoiseModel min_torque_nm =

@@ -12,7 +12,6 @@
  */
 
 #include <gtdynamics/cmopt/Retractor.h>
-#include <gtdynamics/config.h>
 #include <gtdynamics/constrained_optimizer/ConstrainedOptBenchmark.h>
 #include <gtsam/constrained/NonlinearEqualityConstraint.h>
 
@@ -96,7 +95,7 @@ void dynamic_planning(size_t numSteps,
   evaluateCosts(initValues);
   cartpole.exportTrajectory(
       initValues, numSteps, kDt,
-      std::string(kDataPath) + runOptions.id + "_init_traj.csv");
+      ConstrainedOptBenchmark::InitialTrajectoryPath(runOptions));
 
   LevenbergMarquardtParams lmParams;
   lmParams.setlambdaUpperBound(1e10);

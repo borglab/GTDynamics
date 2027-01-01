@@ -125,7 +125,9 @@ class ConstrainedOptBenchmark {
   /// Set callback invoked after each method completes with resulting values.
   void setResultCallback(ResultCallback callback);
 
-  /// Run selected methods and append rows to CSV.
+  /// Run selected methods and append rows to CSV. The iters column counts
+  /// accepted LM steps, summed over penalty or augmented Lagrangian
+  /// subproblems. It excludes damping retries and manifold retractions.
   void run(std::ostream& latexOs);
 
   /// Create default CM parameters using unconstrained retraction + dense basis.
@@ -148,6 +150,9 @@ class ConstrainedOptBenchmark {
 
   /// Return the display label used in benchmark output.
   static std::string MethodLabel(Method method);
+
+  /// Create the data directory before exporting the initial trajectory.
+  static std::string InitialTrajectoryPath(const Options& options);
 
   /// Build a deterministic output file name under kDataPath for a method.
   static std::string MethodDataPath(const Options& options, Method method,
