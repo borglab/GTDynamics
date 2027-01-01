@@ -150,7 +150,8 @@ class Vision60Robot {
       const gtsam::Vector6 &base_accel = gtsam::Vector6::Zero(),
       Values init_values_t = Values()) const;
 
-  /// Return values of trajectory satisfying kinodynamic constraints.
+  /// Initialize a kinodynamically consistent trajectory. Interpolated poses
+  /// hold the last waypoint when the horizon extends beyond its time.
   Values getInitValuesTrajectory(
       const size_t num_steps, double dt, const gtsam::Pose3 &base_pose_init,
       const std::vector<gtsam::Pose3> &des_poses,

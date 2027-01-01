@@ -124,8 +124,14 @@ void TrajectoryOptimization(size_t numSteps,
   runner.setOuterLmBaseParams(lmParams);
   runner.setOuterLmConfig([](ConstrainedOptBenchmark::Method method,
                              LevenbergMarquardtParams* params) {
-    if (method == ConstrainedOptBenchmark::Method::CM_F ||
-        method == ConstrainedOptBenchmark::Method::CM_I) {
+    if (method == ConstrainedOptBenchmark::Method::SOFT) {
+      // The stiff penalty needs more damping than the manifold solves.
+      // Restore the original soft benchmark's LM budget and tolerance.
+      params->setlambdaUpperBound(1e10);
+      params->setMaxIterations(100);
+      params->relativeErrorTol = 1e-5;
+    } else if (method == ConstrainedOptBenchmark::Method::CM_F ||
+               method == ConstrainedOptBenchmark::Method::CM_I) {
       params->setlambdaInitial(1e1);
     }
   });

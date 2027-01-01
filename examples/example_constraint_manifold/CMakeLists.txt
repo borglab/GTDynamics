@@ -80,6 +80,21 @@ add_custom_target(
   WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/examples/${PROJECT_NAME})
 
 
+# The three-step case checks rounding of 3 * dt. At 31 steps the goal precedes
+# the end of the trajectory. In both cases the soft solver must make progress.
+if(TARGET check)
+  add_dependencies(check ${QUADRUPED_MP})
+  add_dependencies(all.tests ${QUADRUPED_MP})
+  foreach(steps IN ITEMS 3 31)
+    set(test_name quadruped_soft_${steps}_steps)
+    add_test(NAME ${test_name} COMMAND ${QUADRUPED_MP}
+      --methods soft --num-steps ${steps} --benchmark-id ${test_name})
+    set_tests_properties(${test_name} PROPERTIES
+      PASS_REGULAR_EXPRESSION "Soft Constraint: .*iters=[1-9]"
+      FAIL_REGULAR_EXPRESSION "Error:")
+  endforeach()
+endif()
+
 # Full cable robot kinodynamics, including the optional winch factors.
 if(GTDYNAMICS_BUILD_CABLE_ROBOT)
   set(CABLE_KINODYNAMICS ${PROJECT_NAME}_cable_kinodynamics)

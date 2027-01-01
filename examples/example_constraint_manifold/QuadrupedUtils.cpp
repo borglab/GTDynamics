@@ -29,6 +29,8 @@
 #include <gtsam/base/Vector.h>
 #include <gtsam/nonlinear/NonlinearFactorGraph.h>
 
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <stdexcept>
 
@@ -394,15 +396,25 @@ Values Vision60Robot::getInitValuesTrajectory(
       }
     }
   } else if (initialization_technique == "interp") {
-    /// interpolate base pose
+    if (des_poses.size() != des_poses_t.size()) {
+      throw std::invalid_argument(
+          "Expected one time per quadruped target pose");
+    }
+    // Interpolation ends at the last waypoint. Hold that pose through the
+    // remaining initial states without adding a new goal to the objective.
     auto interp_values =
         gtdynamics::MultiPhaseInterpolationInitializer(robot, 0.0)
             .run("body", base_pose_init, des_poses, des_poses_t, dt,
                  contact_points);
+    const int lastStep =
+        des_poses_t.empty() ? 0 : std::lround(des_poses_t.back() / dt);
     Values base_link_values;
     for (int t = 0; t <= num_steps; t++) {
-      base_link_values.insert(PoseKey(base_id, t),
-                              interp_values.at(PoseKey(base_id, t)));
+      const int sourceStep = std::min(t, lastStep);
+      const Pose3 pose = des_poses.empty()
+                             ? base_pose_init
+                             : Pose(interp_values, base_id, sourceStep);
+      base_link_values.insert(PoseKey(base_id, t), pose);
     }
     /// compute base twist
     Vector6 zero_vector6 = Vector6::Zero();
@@ -542,10 +554,10 @@ NonlinearFactorGraph Vision60Robot::boundaryCosts(
   graph.addPrior<Vector6>(
       TwistKey(base_id, 0), init_twist,
       noiseModel::Isotropic::Sigma(6, sigma_dynamics));
+  // Match InterpolationInitializer's rounding, including times such as 3 * dt.
   for (size_t i = 0; i < des_poses.size(); i++)
-    graph.addPrior(
-        PoseKey(base_id, static_cast<int>(std::ceil(des_poses_t[i] / dt))),
-        des_poses[i], des_pose_nm);
+    graph.addPrior(PoseKey(base_id, std::lround(des_poses_t[i] / dt)),
+                   des_poses[i], des_pose_nm);
 
   return graph;
 }
