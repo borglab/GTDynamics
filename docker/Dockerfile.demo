@@ -1,0 +1,100 @@
+# Examples of constraint manifold optimization (CM-Opt), CPU only.
+# Independent of docker/Dockerfile. Build from the root of the repository:
+#
+#   docker build -f docker/Dockerfile.demo -t gtdynamics:demo .
+#   docker run --rm gtdynamics:demo         # the shipped examples, about 3 min
+#
+# Optional second image, a reconstruction of the 2023 solver settings that is
+# compared with the published tables (docker/demo/historical_2023/run.py):
+#
+#   docker build -f docker/Dockerfile.demo --target historical-2023 \
+#     -t gtdynamics:historical-2023 .
+#   docker run --rm gtdynamics:historical-2023                  # 12 to 25 min
+#   docker run --rm gtdynamics:historical-2023 --noise libcxx
+#
+# To keep the results, add: --user "$(id -u)" -v "$PWD/out:/out" (after mkdir out).
+#
+# Recipe of .github/workflows/linux-ci.yml (Ubuntu 24.04, GTSAM pinned by
+# .github/gtsam-revision.txt, TBB off), reduced to the library and the targets of
+# examples/example_constraint_manifold.
+FROM ubuntu:24.04 AS examples
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates curl git gnupg build-essential cmake python3 \
+      libboost-all-dev \
+ && curl -fsSL https://packages.osrfoundation.org/gazebo.gpg \
+      -o /usr/share/keyrings/gazebo.gpg \
+ && echo "deb [signed-by=/usr/share/keyrings/gazebo.gpg] https://packages.osrfoundation.org/gazebo/ubuntu-stable noble main" \
+      > /etc/apt/sources.list.d/gazebo-stable.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends libsdformat15-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+ARG JOBS=2
+
+# CppUnitLite is needed by the CMake files of the tests.
+RUN git init -q /tmp/cul \
+ && git -C /tmp/cul fetch -q --depth=1 https://github.com/borglab/CppUnitLite.git \
+      4b69b0853c9bd970bb2efd724b1c3ea643a94aa6 \
+ && git -C /tmp/cul checkout -q --detach FETCH_HEAD \
+ && cmake -S /tmp/cul -B /tmp/cul/build -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+      -DCMAKE_CXX_STANDARD=17 -DCMAKE_BUILD_TYPE=Release \
+ && cmake --build /tmp/cul/build --target install -j "${JOBS}" \
+ && rm -rf /tmp/cul
+
+# GTSAM in its own layer.
+COPY .github/gtsam-revision.txt /opt/gtsam-revision.txt
+RUN git init -q /tmp/gtsam \
+ && git -C /tmp/gtsam fetch -q --depth=1 https://github.com/borglab/gtsam.git \
+      "$(cat /opt/gtsam-revision.txt)" \
+ && git -C /tmp/gtsam checkout -q --detach FETCH_HEAD \
+ && cmake -S /tmp/gtsam -B /tmp/gtsam/build -DCMAKE_BUILD_TYPE=Release \
+      -DGTSAM_BUILD_EXAMPLES_ALWAYS=OFF -DGTSAM_BUILD_TESTS=OFF \
+      -DGTSAM_BUILD_TIMING_ALWAYS=OFF -DGTSAM_BUILD_UNSTABLE=OFF \
+      -DGTSAM_BUILD_PYTHON=OFF -DGTSAM_WITH_TBB=OFF \
+      -DGTSAM_BUILD_WITH_MARCH_NATIVE=OFF -DCMAKE_CXX_FLAGS=-faligned-new \
+ && cmake --build /tmp/gtsam/build --target install -j "${JOBS}" \
+ && ldconfig && rm -rf /tmp/gtsam
+
+WORKDIR /opt/GTDynamics
+COPY CMakeLists.txt gtdynamics.i LICENSE ./
+COPY cmake cmake
+COPY gtdynamics gtdynamics
+COPY models models
+COPY apps apps
+COPY python python
+COPY tests tests
+COPY examples examples
+RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+      -DGTDYNAMICS_BUILD_PYTHON=OFF -DGTDYNAMICS_BUILD_CABLE_ROBOT=ON \
+ && cmake --build build --target gtdynamics -j "${JOBS}"
+RUN cmake --build build -j "${JOBS}" --target \
+      example_constraint_manifold_connected_poses \
+      example_constraint_manifold_range_constraint \
+      example_constraint_manifold_cart_pole \
+      example_constraint_manifold_quadruped_mp \
+      example_constraint_manifold_cable_kinodynamics \
+      testConstraintManifold testManifoldOptimizer_rot2
+
+# The examples write to <source>/data (kDataPath), which is not in the repository.
+# Writable for everybody, because of "docker run --user".
+RUN useradd -m demo && mkdir -p /out data && chmod 1777 /out data
+
+# The driver with the solver settings of 2023, compiled with the flags of the
+# upstream project.
+FROM examples AS historical-2023
+COPY docker/demo docker/demo
+RUN cmake -S . -B build \
+      -DCMAKE_PROJECT_gtdynamics_INCLUDE=/opt/GTDynamics/docker/demo/historical_2023/hook.cmake \
+ && cmake --build build -j "${JOBS}" --target \
+      osrr_connected osrr_range osrr_cartpole osrr_cable osrr_quadruped
+USER demo
+ENTRYPOINT ["python3", "/opt/GTDynamics/docker/demo/historical_2023/run.py"]
+
+# Default image: the shipped examples only.
+FROM examples AS demo
+COPY docker/demo/common.py docker/demo/run_demo.py docker/demo/
+USER demo
+ENTRYPOINT ["python3", "/opt/GTDynamics/docker/demo/run_demo.py"]
